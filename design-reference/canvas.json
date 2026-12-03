@@ -1,0 +1,43 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 760,
+      "title": "01 Login",
+      "expand": "fill"
+    },
+    {
+      "file": "Dashboard.dc.html",
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "02 Patient Dashboard",
+      "expand": "fill"
+    },
+    {
+      "file": "FindDoctors.dc.html",
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "03 Find Doctors",
+      "expand": "fill"
+    },
+    {
+      "file": "Book.dc.html",
+      "x": 4080,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "04 Book Appointment",
+      "expand": "fill"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}
