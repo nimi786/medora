@@ -1,0 +1,18 @@
+@use 'styles/tokens' as t;
+
+// Shared by all auth screens (login, register, verify, forgot/reset, invitation)
+.title { font-size: 28px; font-weight: 700; }
+.sub { margin: 8px 0 24px; font-size: 14px; }
+.notice { margin-bottom: 16px; }
+.resend { margin: -8px 0 16px; font-size: 14px; }
+.row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; font-size: 14px; }
+.signup {
+  text-align: center; margin-top: 24px; font-size: 14px; color: t.$text-secondary;
+  a { color: t.$primary-dark; font-weight: 600; text-decoration: none; }
+}
+.hint { font-size: 12px; color: t.$text-secondary; margin-top: 4px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+@media (max-width: 480px) { .two { grid-template-columns: 1fr; } }
+
+:host ::ng-deep .ant-form-item { margin-bottom: 16px; }
+:host ::ng-deep .ant-checkbox-wrapper { font-size: 14px; color: t.$text; }

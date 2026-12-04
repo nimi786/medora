@@ -1,0 +1,21 @@
+@use 'styles/tokens' as t;
+
+// Layout values copied from design-reference/Main.dc.html
+.login { display: flex; min-height: 100vh; flex-wrap: wrap; }
+.intro {
+  flex: 45 1 360px; background: t.$nav-active-bg; display: flex; flex-direction: column;
+  justify-content: center; padding: 64px; gap: 24px; box-sizing: border-box;
+  h1 { font-size: 32px; font-weight: 700; line-height: 1.25; color: t.$text; }
+  .tagline { margin-top: 12px; font-size: 18px; color: t.$teal-dark; font-weight: 600; }
+  .lead { margin-top: 12px; color: t.$text-nav; font-size: 16px; max-width: 360px; }
+}
+.form-side { flex: 55 1 420px; display: flex; align-items: center; justify-content: center; padding: 32px; box-sizing: border-box; }
+.panel { width: 100%; max-width: 440px; padding: 40px; box-sizing: border-box; }
+
+@media (max-width: 800px) {
+  .intro { padding: 32px 24px; gap: 16px; flex-basis: 100%; }
+  .intro h1 { font-size: 26px; }
+  .intro svg { display: none; }
+  .form-side { padding: 24px 16px; }
+  .panel { padding: 28px 20px; }
+}

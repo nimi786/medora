@@ -1,0 +1,15 @@
+{
+  "/api": {
+    "target": "https://localhost:7149",
+    "secure": false,
+    "changeOrigin": false,
+    "logLevel": "warn"
+  },
+  "/hubs": {
+    "target": "https://localhost:7149",
+    "secure": false,
+    "ws": true,
+    "changeOrigin": false,
+    "logLevel": "warn"
+  }
+}

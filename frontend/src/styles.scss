@@ -1,1 +1,118 @@
-/* You can add global styles to this file, and also import other style files */
+// Global Medora styles. Shared classes mirror the original design CSS (design-reference/*.dc.html).
+@use 'styles/tokens' as t;
+
+:root {
+  --m-primary: #{t.$primary};
+  --m-primary-dark: #{t.$primary-dark};
+  --m-teal: #{t.$teal};
+  --m-bg: #{t.$bg};
+  --m-card: #{t.$card};
+  --m-text: #{t.$text};
+  --m-text-secondary: #{t.$text-secondary};
+  --m-border: #{t.$border};
+  --m-nav-active: #{t.$nav-active-bg};
+}
+
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: t.$font;
+  color: t.$text;
+  background: t.$bg;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p { margin: 0; }
+
+// Visible keyboard focus everywhere (accessibility)
+:focus-visible { outline: 2px solid t.$primary; outline-offset: 2px; }
+
+// ---------- Design classes (same names/values as the prototype) ----------
+.m-card {
+  background: t.$card;
+  border: 1px solid t.$border;
+  border-radius: t.$radius-card;
+  box-shadow: t.$shadow-card;
+}
+.m-muted { font-size: 13px; color: t.$text-secondary; }
+.m-label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; color: t.$text; }
+
+.m-tag {
+  display: inline-block; padding: 2px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+  &.ok { background: t.$ok-bg; color: t.$ok-fg; }
+  &.info { background: t.$info-bg; color: t.$info-fg; }
+  &.warn { background: t.$warn-bg; color: t.$warn-fg; }
+  &.danger { background: t.$danger-bg; color: t.$danger; }
+  &.neutral { background: t.$nav-hover-bg; color: t.$text-nav; }
+}
+
+// Page typography from the original screens
+.m-page-title { font-size: 28px; font-weight: 700; }
+.m-page-sub { margin-top: 4px; font-size: 15px; color: t.$text-secondary; }
+.m-section-title { font-size: 20px; font-weight: 600; margin-bottom: 16px; }
+.m-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.m-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.m-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.m-error { color: t.$danger; font-size: 14px; }
+.m-field { margin-bottom: 16px; }
+textarea.ant-input { height: auto; min-height: 88px; padding-top: 10px; }
+select.ant-input { appearance: auto; }
+// NG-ZORRO's nz-input directive does not apply to <select>; give native selects the design's ".in" input style.
+select[nz-input] {
+  width: 100%; height: t.$control-height; box-sizing: border-box; border: 1px solid t.$border-input; border-radius: t.$radius-control;
+  padding: 0 12px; font: 400 14px t.$font; color: t.$text; background: #fff;
+  &:focus { outline: none; border-color: t.$primary; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2); }
+}
+.m-table-wrap { overflow-x: auto; }
+.ant-table { font-size: 14px; }
+.ant-table-thead > tr > th { background: t.$bg; color: t.$text-secondary; font-weight: 600; font-size: 13px; }
+.ant-modal-content { border-radius: t.$radius-card; }
+.ant-btn-sm { min-height: 32px; }
+// Quick action / specialization cards from the dashboard design
+.m-tile {
+  padding: 16px; display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; min-height: 44px;
+  cursor: pointer; border: 1px solid t.$border; background: #fff; font: inherit; text-align: left; width: 100%; box-sizing: border-box;
+  .ic { color: t.$primary-dark; display: inline-flex; } .lbl { font-weight: 600; font-size: 15px; flex: 1; } .chev { color: t.$text-secondary; }
+  &:hover { border-color: t.$blue-200; color: inherit; }
+}
+
+.m-avatar {
+  border-radius: 50%; background: t.$avatar-bg; color: t.$primary-dark; font-weight: 600; font-size: 13px;
+  display: flex; align-items: center; justify-content: center; flex: none;
+}
+
+.m-link { color: t.$primary-dark; font-weight: 500; text-decoration: none; &:hover { text-decoration: underline; } }
+
+// ---------- NG-ZORRO alignment with the prototype's .btn / .b2 / .bd / .in ----------
+.ant-btn {
+  min-height: t.$control-height; border-radius: t.$radius-control; font-weight: 600; font-size: 14px;
+  box-shadow: none;
+}
+.ant-btn-primary {
+  background: t.$primary; border-color: t.$primary;
+  &:hover, &:focus { background: t.$primary-dark; border-color: t.$primary-dark; }
+}
+// Secondary (".b2"): white with blue outline
+.ant-btn.m-btn-secondary {
+  background: #fff; color: t.$primary-dark; border-color: t.$primary;
+  &:hover, &:focus { background: t.$nav-active-bg; color: t.$primary-dark; border-color: t.$primary; }
+}
+// Danger outline (".bd")
+.ant-btn.m-btn-danger {
+  background: #fff; color: t.$danger; border-color: t.$danger-border;
+  &:hover, &:focus { background: t.$danger-bg; color: t.$danger; border-color: t.$danger-border; }
+}
+.ant-btn[disabled], .ant-btn[disabled]:hover {
+  background: t.$border; border-color: t.$border; color: t.$text-secondary;
+}
+.ant-input, .ant-input-affix-wrapper {
+  border-radius: t.$radius-control; border-color: t.$border-input; font-size: 14px;
+}
+.ant-input { height: t.$control-height; }
+.ant-input-affix-wrapper { padding-top: 0; padding-bottom: 0; .ant-input { height: t.$control-height - 2; } }
+.ant-form-item { margin-bottom: 16px; }
+.ant-form-item-label > label { font-size: 14px; font-weight: 500; color: t.$text; }
+
+// Screen-reader only helper
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0;
+}

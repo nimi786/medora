@@ -1,3 +1,68 @@
 import { Routes } from '@angular/router';
+import { guestGuard, roleGuard, signedInGuard } from './core/guards';
 
-export const routes: Routes = [];
+const auth = () => import('./features/auth/auth-pages');
+
+/**
+ * Each original screen has its own route (fixing the prototype's merged pages). Feature screens are lazy-loaded
+ * to keep the first page small (NFR-02). Guards only shape navigation — the API enforces every permission.
+ */
+export const routes: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'login' },
+  { path: 'login', title: 'Sign in · Medora', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login/login').then((m) => m.Login) },
+  { path: 'register', title: 'Create an Account · Medora', canActivate: [guestGuard], loadComponent: () => auth().then((m) => m.Register) },
+  { path: 'verify-email', title: 'Verify email · Medora', loadComponent: () => auth().then((m) => m.VerifyEmail) },
+  { path: 'forgot-password', title: 'Forgot password · Medora', loadComponent: () => auth().then((m) => m.ForgotPassword) },
+  { path: 'reset-password', title: 'Reset password · Medora', loadComponent: () => auth().then((m) => m.SetPassword), data: { mode: 'reset' } },
+  { path: 'accept-invitation', title: 'Set your password · Medora', loadComponent: () => auth().then((m) => m.SetPassword), data: { mode: 'invitation' } },
+  { path: 'dev/mailbox', title: 'Development mailbox · Medora', loadComponent: () => auth().then((m) => m.DevMailbox) },
+  {
+    path: '',
+    canActivate: [signedInGuard],
+    loadComponent: () => import('./layout/app-shell').then((m) => m.AppShell),
+    children: [
+      { path: 'status', title: 'System Status · Medora', data: { heading: 'System Status' }, loadComponent: () => import('./features/system/system-status').then((m) => m.SystemStatus) },
+      { path: 'notifications', title: 'Notifications · Medora', data: { heading: 'Notifications' }, loadComponent: () => import('./features/shared/notifications').then((m) => m.Notifications) },
+      { path: 'reports', title: 'Reports · Medora', data: { heading: 'Reports' }, canActivate: [roleGuard('Doctor', 'Receptionist')], loadComponent: () => import('./features/shared/reports').then((m) => m.Reports) },
+
+      // ---------- Patient ----------
+      {
+        path: 'patient', canActivate: [roleGuard('Patient')], children: [
+          { path: 'dashboard', title: 'Dashboard · Medora', data: { heading: 'Dashboard' }, loadComponent: () => import('./features/patient/patient-dashboard').then((m) => m.PatientDashboard) },
+          { path: 'doctors', title: 'Find Doctors · Medora', data: { heading: 'Find Doctors' }, loadComponent: () => import('./features/patient/find-doctors').then((m) => m.FindDoctors) },
+          { path: 'book/:doctorId', title: 'Book Appointment · Medora', data: { heading: 'Doctors / Book Appointment' }, loadComponent: () => import('./features/patient/book-appointment').then((m) => m.BookAppointment) },
+          { path: 'appointments', title: 'My Appointments · Medora', data: { heading: 'My Appointments' }, loadComponent: () => import('./features/patient/my-appointments').then((m) => m.MyAppointments) },
+          { path: 'profile', title: 'My Profile · Medora', data: { heading: 'My Profile' }, loadComponent: () => import('./features/shared/profile').then((m) => m.Profile) },
+        ],
+      },
+
+      // ---------- Doctor ----------
+      {
+        path: 'doctor', canActivate: [roleGuard('Doctor')], children: [
+          { path: 'dashboard', title: 'Dashboard · Medora', data: { heading: 'Dashboard' }, loadComponent: () => import('./features/doctor/doctor-pages').then((m) => m.DoctorDashboard) },
+          { path: 'appointments', title: 'Appointments · Medora', data: { heading: 'Appointments' }, loadComponent: () => import('./features/doctor/doctor-pages').then((m) => m.DoctorAppointments) },
+          { path: 'consultation/:id', title: 'Consultation · Medora', data: { heading: 'Appointments / Consultation' }, loadComponent: () => import('./features/doctor/doctor-pages').then((m) => m.Consultation) },
+          { path: 'patients', title: 'My Patients · Medora', data: { heading: 'My Patients' }, loadComponent: () => import('./features/doctor/doctor-pages').then((m) => m.DoctorPatients) },
+          { path: 'schedule', title: 'Schedule · Medora', data: { heading: 'Schedule & Leave' }, loadComponent: () => import('./features/doctor/doctor-pages').then((m) => m.Schedule) },
+          { path: 'profile', title: 'My Profile · Medora', data: { heading: 'My Profile' }, loadComponent: () => import('./features/shared/profile').then((m) => m.Profile) },
+        ],
+      },
+
+      // ---------- Receptionist ----------
+      {
+        path: 'reception', canActivate: [roleGuard('Receptionist')], children: [
+          { path: 'dashboard', title: 'Dashboard · Medora', data: { heading: 'Dashboard' }, loadComponent: () => import('./features/reception/reception-pages').then((m) => m.ReceptionDashboard) },
+          { path: 'appointments', title: 'Appointments · Medora', data: { heading: 'Appointments' }, loadComponent: () => import('./features/reception/reception-pages').then((m) => m.ReceptionAppointments) },
+          { path: 'book', title: 'Book Appointment · Medora', data: { heading: 'Book Appointment / Choose Doctor' }, loadComponent: () => import('./features/patient/find-doctors').then((m) => m.FindDoctors) },
+          { path: 'book/:doctorId', title: 'Book Appointment · Medora', data: { heading: 'Book Appointment' }, loadComponent: () => import('./features/patient/book-appointment').then((m) => m.BookAppointment) },
+          { path: 'patients', title: 'Patients · Medora', data: { heading: 'Patients' }, loadComponent: () => import('./features/reception/reception-pages').then((m) => m.ReceptionPatients) },
+          { path: 'doctors', title: 'Doctors · Medora', data: { heading: 'Doctors' }, loadComponent: () => import('./features/reception/reception-pages').then((m) => m.ReceptionDoctors) },
+          { path: 'doctors/:doctorId/schedule', title: 'Doctor Schedule · Medora', data: { heading: 'Doctors / Schedule' }, loadComponent: () => import('./features/doctor/doctor-pages').then((m) => m.Schedule) },
+          { path: 'messages', title: 'Message Log · Medora', data: { heading: 'Message Log' }, loadComponent: () => import('./features/reception/reception-pages').then((m) => m.MessageLog) },
+          { path: 'profile', title: 'My Profile · Medora', data: { heading: 'My Profile' }, loadComponent: () => import('./features/shared/profile').then((m) => m.Profile) },
+        ],
+      },
+    ],
+  },
+  { path: '**', redirectTo: 'login' },
+];

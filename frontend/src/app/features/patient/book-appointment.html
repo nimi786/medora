@@ -1,0 +1,117 @@
+<h1 class="m-page-title">{{ isReschedule() ? 'Reschedule Appointment' : 'Book Appointment' }}</h1>
+
+<!-- Step indicator from the design; only the steps actually reached are highlighted (the export marked two at once). -->
+<ol class="steps" aria-label="Booking steps">
+  <li [class.on]="step() >= 1"><span class="n">1</span>Select Date</li><li class="sep" aria-hidden="true">—</li>
+  <li [class.on]="step() >= 2"><span class="n">2</span>Select Time</li><li class="sep" aria-hidden="true">—</li>
+  <li [class.on]="step() >= 3"><span class="n">3</span>Confirm</li>
+</ol>
+
+@if (booked(); as a) {
+  <section class="m-card done" aria-live="polite">
+    <span class="m-tag ok">{{ isReschedule() ? 'Rescheduled' : 'Confirmed' }}</span>
+    <h2 class="m-section-title" style="margin:0">{{ isReschedule() ? 'Your appointment has been moved' : 'Appointment confirmed' }}</h2>
+    <dl class="sum">
+      <dt class="m-muted">Appointment ID</dt><dd>{{ a.reference }}</dd>
+      <dt class="m-muted">Patient</dt><dd>{{ a.patient.name }}</dd>
+      <dt class="m-muted">Doctor</dt><dd>{{ a.doctor.name }}</dd>
+      <dt class="m-muted">Date &amp; time</dt><dd>{{ a.startAt | clinic }}</dd>
+      <dt class="m-muted">Consultation Fee</dt><dd>{{ a.doctor.fee | lkr }}</dd>
+      <dt class="m-muted">Payment Status</dt><dd><m-status [value]="a.paymentStatus" /></dd>
+    </dl>
+    <div class="m-actions">
+      @if (!isReception && a.paymentStatus === 'Pending') {
+        <button nz-button nzType="primary" (click)="paying.set(a)">Pay now (simulated)</button>
+      }
+      <a nz-button class="m-btn-secondary" [routerLink]="isReception ? '/reception/appointments' : '/patient/appointments'">
+        {{ isReception ? 'View appointments' : 'View my appointments' }}</a>
+    </div>
+    <p class="m-muted">A confirmation has been added to notifications and sent by email (simulated).</p>
+  </section>
+  <m-payment-dialog [appointment]="paying()" (closed)="paid($event)" />
+} @else {
+  <div class="layout">
+    <div class="left">
+      @if (doctor(); as d) {
+        <div class="m-card doc">
+          <div class="m-avatar av">{{ d.initials }}</div>
+          <div class="grow"><div class="name">{{ d.name }}</div><div class="m-muted">{{ d.title }}</div></div>
+          <div class="fee"><div class="m-muted">Consultation Fee</div><div class="strong">{{ d.consultationFee | lkr }}</div></div>
+        </div>
+      }
+
+      @if (isReception && !isReschedule()) {
+        <section class="m-card pad">
+          <h2 class="h">Patient</h2>
+          <nz-select class="full" nzShowSearch nzServerSearch nzPlaceHolder="Search patient by name, email or phone"
+                     [(ngModel)]="patient" (nzOnSearch)="searchPatients($event)" nzAllowClear>
+            @for (p of patients(); track p.id) {
+              <nz-option [nzValue]="p.id" [nzLabel]="p.firstName + ' ' + p.lastName + ' · ' + p.email" />
+            }
+          </nz-select>
+          <a class="m-link small" routerLink="/reception/patients" [queryParams]="{ create: 1 }">Register a new walk-in patient</a>
+        </section>
+      }
+
+      <section class="m-card pad">
+        <h2 class="h">Select Date</h2>
+        <div class="tiles">
+          @for (d of days(); track d) {
+            <button type="button" class="tile" [class.sel]="d === selectedDate()" (click)="pickDate(d)" [attr.aria-pressed]="d === selectedDate()">
+              {{ dayLabel(d, 'EEE').toUpperCase() }}<br /><span class="big">{{ dayLabel(d, 'd MMM').toUpperCase() }}</span>
+            </button>
+          }
+        </div>
+        <label class="other">Choose another date
+          <input nz-input type="date" [min]="today" [ngModel]="selectedDate()" (ngModelChange)="pickDate($event)" /></label>
+      </section>
+
+      <section class="m-card pad">
+        <h2 class="h">Available Time Slots</h2>
+        @if (loadingSlots()) { <p class="m-muted">Loading available times…</p> }
+        @else if (slots().length === 0) { <p class="m-muted">The doctor has no sessions on {{ dayLabel(selectedDate(), 'EEEE, d MMMM') }}. Please choose another date.</p> }
+        @else {
+          @for (group of [{ name: 'Morning', items: morning() }, { name: 'Afternoon', items: afternoon() }]; track group.name) {
+            @if (group.items.length) {
+              <div class="m-muted grp">{{ group.name }}</div>
+              <div class="slots">
+                @for (s of group.items; track s.startAt) {
+                  <button nz-button [nzType]="selected()?.startAt === s.startAt ? 'primary' : 'default'"
+                          [class.m-btn-secondary]="selected()?.startAt !== s.startAt" class="slot" [class.taken]="!s.available"
+                          [disabled]="!s.available" (click)="selected.set(s)" [attr.aria-pressed]="selected()?.startAt === s.startAt">
+                    {{ s.startAt | clinic: 'hh:mm a' }}</button>
+                }
+              </div>
+            }
+          }
+          <p class="m-muted">Struck-through times are already booked or have passed.</p>
+        }
+      </section>
+
+      @if (!isReschedule()) {
+        <section class="m-card pad">
+          <label class="m-label" for="reason">Reason for visit (optional)</label>
+          <textarea nz-input id="reason" maxlength="500" [(ngModel)]="reason" placeholder="Briefly describe your symptoms or reason"></textarea>
+        </section>
+      }
+    </div>
+
+    <!-- Summary is a sticky card on desktop and stays visible (stacked) on mobile — the export hid it below 800px. -->
+    <aside class="m-card summary" aria-label="Appointment summary">
+      <h2 class="h" style="margin:0">Appointment Summary</h2>
+      <dl class="sum">
+        <dt class="m-muted">Doctor</dt><dd>{{ doctor()?.name }}</dd>
+        <dt class="m-muted">Specialization</dt><dd>{{ doctor()?.title }}</dd>
+        <dt class="m-muted">Date</dt><dd>{{ dayLabel(selectedDate(), 'd MMMM y') }}</dd>
+        <dt class="m-muted">Time</dt><dd>{{ selected() ? (selected()!.startAt | clinic: 'hh:mm a') : '—' }}</dd>
+        <dt class="m-muted">Consultation Fee</dt><dd>{{ doctor()?.consultationFee | lkr }}</dd>
+        <dt class="m-muted">Payment Status</dt><dd><span class="m-tag warn">{{ original()?.paymentStatus ?? 'Pending' }}</span></dd>
+        @if (original(); as o) { <dt class="m-muted">Current time</dt><dd>{{ o.startAt | clinic: 'd MMM · hh:mm a' }}</dd> }
+      </dl>
+      @if (error(); as e) { <p class="m-error" role="alert">{{ e }}</p> }
+      <button nz-button nzType="primary" nzBlock [nzLoading]="busy()" [disabled]="!selected()" (click)="confirm()">
+        {{ isReschedule() ? 'Confirm New Time' : 'Confirm Appointment' }}</button>
+      <button nz-button nzBlock class="m-btn-secondary" (click)="cancel()">Cancel</button>
+    </aside>
+  </div>
+}

@@ -1,0 +1,42 @@
+<m-auth-layout>
+  <h2 class="title">Welcome Back</h2>
+  <p class="m-muted sub">Sign in to continue to Medora</p>
+
+  @if (info(); as msg) { <nz-alert class="notice" nzType="info" [nzMessage]="msg" nzShowIcon /> }
+  @if (error(); as msg) {
+    <nz-alert class="notice" nzType="error" [nzMessage]="msg" nzShowIcon />
+    @if (needsVerification()) {
+      <p class="resend">Didn't get the email? <a class="m-link" routerLink="/verify-email" [queryParams]="{ email: form.value.email }">Resend verification email</a></p>
+    }
+  }
+
+  <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <nz-form-item>
+      <label class="m-label" for="email">Email Address *</label>
+      <nz-form-control [nzErrorTip]="emailError">
+        <input nz-input id="email" type="email" formControlName="email" placeholder="example@email.com" autocomplete="username" />
+        <ng-template #emailError let-control>
+          @if (control.errors?.['required']) { Email address is required. }
+          @else if (control.errors?.['email']) { Enter a valid email address. }
+          @else { Email address is too long. }
+        </ng-template>
+      </nz-form-control>
+    </nz-form-item>
+
+    <nz-form-item>
+      <label class="m-label" for="password">Password *</label>
+      <nz-form-control nzErrorTip="Password is required.">
+        <input nz-input id="password" type="password" formControlName="password" autocomplete="current-password" />
+      </nz-form-control>
+    </nz-form-item>
+
+    <div class="row">
+      <label nz-checkbox formControlName="rememberMe">Remember me</label>
+      <a class="m-link" routerLink="/forgot-password">Forgot Password?</a>
+    </div>
+
+    <button nz-button nzType="primary" nzBlock type="submit" [nzLoading]="busy()">Sign In</button>
+  </form>
+
+  <p class="signup">Don't have an account? <a routerLink="/register">Create an Account</a></p>
+</m-auth-layout>
