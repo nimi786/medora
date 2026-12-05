@@ -8,7 +8,8 @@ const auth = () => import('./features/auth/auth-pages');
  * to keep the first page small (NFR-02). Guards only shape navigation — the API enforces every permission.
  */
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'login' },
+  // Public landing page (decision D14). No guard: anonymous visitors and signed-in users can both open it.
+  { path: '', pathMatch: 'full', title: 'Medora – Smart Clinic Appointment System', loadComponent: () => import('./features/public/landing').then((m) => m.Landing) },
   { path: 'login', title: 'Sign in · Medora', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login/login').then((m) => m.Login) },
   { path: 'register', title: 'Create an Account · Medora', canActivate: [guestGuard], loadComponent: () => auth().then((m) => m.Register) },
   { path: 'verify-email', title: 'Verify email · Medora', loadComponent: () => auth().then((m) => m.VerifyEmail) },
@@ -64,5 +65,5 @@ export const routes: Routes = [
       },
     ],
   },
-  { path: '**', redirectTo: 'login' },
+  { path: '**', redirectTo: '' },
 ];

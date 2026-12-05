@@ -19,6 +19,7 @@ export const MEDORA_ICONS = {
   // Extensions in the same style (not in the four original screens):
   menu: 'M4 6h16M4 12h16M4 18h16',
   activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
+  video: 'M3 7h12v10H3zM15 10l6-3v10l-6-3',
 } as const;
 
 export type MedoraIconName = keyof typeof MEDORA_ICONS;

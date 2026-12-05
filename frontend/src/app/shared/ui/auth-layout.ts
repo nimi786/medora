@@ -1,14 +1,19 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Logo } from './logo';
 
-/** The split layout of the original Login design (design-reference/Main.dc.html), reused by every auth screen. */
+/**
+ * The split layout of the original Login design (design-reference/Main.dc.html), reused by every auth screen.
+ * The "Back to Home" link returns to the public landing page (decision D14).
+ */
 @Component({
   selector: 'm-auth-layout',
-  imports: [Logo],
+  imports: [Logo, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="login">
       <section class="intro">
+        <a class="back m-link" routerLink="/">&larr; Back to Home</a>
         <m-logo size="large" />
         <div>
           <h1>Smart Clinic<br />Appointment System</h1>

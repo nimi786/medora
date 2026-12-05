@@ -9,6 +9,7 @@
   .tagline { margin-top: 12px; font-size: 18px; color: t.$teal-dark; font-weight: 600; }
   .lead { margin-top: 12px; color: t.$text-nav; font-size: 16px; max-width: 360px; }
 }
+.back { align-self: flex-start; font-size: 14px; min-height: 44px; display: inline-flex; align-items: center; }
 .form-side { flex: 55 1 420px; display: flex; align-items: center; justify-content: center; padding: 32px; box-sizing: border-box; }
 .panel { width: 100%; max-width: 440px; padding: 40px; box-sizing: border-box; }
 
