@@ -23,16 +23,16 @@ describe('route guards', () => {
 
   it('redirects a user with the wrong role to their own dashboard', () => {
     signIn('Patient');
-    expect((run(roleGuard('Receptionist')) as UrlTree).toString()).toBe('/patient/dashboard');
+    expect((run(roleGuard('Admin')) as UrlTree).toString()).toBe('/patient/dashboard');
   });
 
   it('allows the right role', () => {
     signIn('Doctor');
-    expect(run(roleGuard('Doctor', 'Receptionist'))).toBe(true);
+    expect(run(roleGuard('Doctor', 'Admin'))).toBe(true);
   });
 
   it('keeps signed-in users away from the login page', () => {
-    signIn('Receptionist');
-    expect((run(guestGuard) as UrlTree).toString()).toBe('/reception/dashboard');
+    signIn('Admin');
+    expect((run(guestGuard) as UrlTree).toString()).toBe('/admin/dashboard');
   });
 });

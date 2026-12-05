@@ -32,7 +32,7 @@ import { strongPassword } from '../auth/auth-pages';
           <label class="wide">Address<input nz-input formControlName="address" /></label>
           <label class="wide">Emergency contact<input nz-input formControlName="emergencyContact" placeholder="Name and phone" /></label>
           <div class="wide"><button nz-button nzType="primary" [nzLoading]="saving()">Save details</button>
-            <span class="m-muted note">NIC is stored encrypted. Only you and reception can see it.</span></div>
+            <span class="m-muted note">NIC is stored encrypted. Only you and the clinic Admin can see it.</span></div>
         </form>
       </section>
     }

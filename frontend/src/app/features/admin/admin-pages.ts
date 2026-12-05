@@ -16,7 +16,7 @@ import { EmptyState, StatCard, StatusTag } from '../../shared/ui/bits';
 
 const COMMON = [FormsModule, NzButtonModule, NzInputModule, NzTableModule, NzPopconfirmModule];
 
-/** Shared row actions for the receptionist (check-in, cash payment, reminder, cancel, reschedule). */
+/** Shared row actions for the Admin (check-in, cash payment, reminder, cancel, reschedule). */
 abstract class AppointmentActions {
   protected readonly http = inject(HttpClient);
   protected readonly msg = inject(NzMessageService);
@@ -43,22 +43,22 @@ const ACTIONS_TEMPLATE = `
       <button nz-button nzSize="small" class="m-btn-secondary" nz-popconfirm [nzPopconfirmTitle]="'Record cash payment of LKR ' + a.doctor.fee + '?'" (nzOnConfirm)="act(a, 'payments/cash', 'Cash payment recorded.')">Record payment</button> }
     @if (a.status === 'Confirmed') {
       <button nz-button nzSize="small" class="m-btn-secondary" (click)="act(a, 'reminders', 'Reminder sent (simulated email/SMS).')">Remind</button>
-      <a nz-button nzSize="small" class="m-btn-secondary" [routerLink]="['/reception/book', a.doctor.id]" [queryParams]="{ reschedule: a.id }">Reschedule</a>
+      <a nz-button nzSize="small" class="m-btn-secondary" [routerLink]="['/admin/book', a.doctor.id]" [queryParams]="{ reschedule: a.id }">Reschedule</a>
       <button nz-button nzSize="small" class="m-btn-danger" nz-popconfirm nzPopconfirmTitle="Cancel this appointment? Paid fees are refunded (simulated)." (nzOnConfirm)="cancel(a)">Cancel</button>
     }
   </div>`;
 
-// ---------------------------------------------------------------- Reception dashboard (today's board)
-interface ReceptionDash { total: number; awaitingArrival: number; checkedIn: number; completed: number; cancelled: number; unpaid: number; revenueToday: number; activeDoctors: number; patients: number; today: Appointment[]; }
+// ---------------------------------------------------------------- Admin dashboard (today's board)
+interface AdminDash { total: number; awaitingArrival: number; checkedIn: number; completed: number; cancelled: number; unpaid: number; revenueToday: number; activeDoctors: number; patients: number; today: Appointment[]; }
 
 @Component({
-  selector: 'm-reception-dashboard',
+  selector: 'm-admin-dashboard',
   imports: [...COMMON, RouterLink, ClinicDatePipe, LkrPipe, StatusTag, EmptyState, StatCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="m-head"><div><h1 class="m-page-title">Today at the Clinic</h1><p class="m-page-sub">{{ today | clinic: 'EEEE, d MMMM y' }} · arrivals, payments and check-in.</p></div>
-      <div class="m-actions"><a nz-button nzType="primary" routerLink="/reception/book">+ Book Appointment</a>
-        <a nz-button class="m-btn-secondary" routerLink="/reception/patients" [queryParams]="{ create: 1 }">Register patient</a></div></div>
+      <div class="m-actions"><a nz-button nzType="primary" routerLink="/admin/book">+ Book Appointment</a>
+        <a nz-button class="m-btn-secondary" routerLink="/admin/patients" [queryParams]="{ create: 1 }">Register patient</a></div></div>
     <div class="m-grid">
       <m-stat icon="calendar" label="Appointments Today" [value]="d()?.total ?? '–'" />
       <m-stat icon="user" label="Awaiting Arrival" [value]="d()?.awaitingArrival ?? '–'" />
@@ -79,20 +79,20 @@ interface ReceptionDash { total: number; awaitingArrival: number; checkedIn: num
     </section>`,
   styles: `:host { display: contents; } .small { font-size: 13px; font-weight: 400; }`,
 })
-export class ReceptionDashboard extends AppointmentActions implements OnInit {
-  protected readonly d = signal<ReceptionDash | null>(null);
+export class AdminDashboard extends AppointmentActions implements OnInit {
+  protected readonly d = signal<AdminDash | null>(null);
   ngOnInit(): void { void this.reload(); }
-  protected async reload(): Promise<void> { this.d.set(await firstValueFrom(this.http.get<ReceptionDash>('/api/dashboard/reception'))); }
+  protected async reload(): Promise<void> { this.d.set(await firstValueFrom(this.http.get<AdminDash>('/api/dashboard/admin'))); }
 }
 
 // ---------------------------------------------------------------- All appointments (filters)
 @Component({
-  selector: 'm-reception-appointments',
+  selector: 'm-admin-appointments',
   imports: [...COMMON, RouterLink, ClinicDatePipe, StatusTag, EmptyState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="m-head"><div><h1 class="m-page-title">Appointments</h1><p class="m-page-sub">Search, check in, record payments, reschedule and cancel.</p></div>
-      <a nz-button nzType="primary" routerLink="/reception/book">+ Book Appointment</a></div>
+      <a nz-button nzType="primary" routerLink="/admin/book">+ Book Appointment</a></div>
     <div class="m-card filters">
       <label>Date<input nz-input type="date" [(ngModel)]="date" (ngModelChange)="reload()" /></label>
       <label>Doctor<select nz-input [(ngModel)]="doctorId" (ngModelChange)="reload()"><option [ngValue]="null">All doctors</option>
@@ -115,7 +115,7 @@ export class ReceptionDashboard extends AppointmentActions implements OnInit {
     .filters { padding: 16px; display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
     .filters label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; min-width: 160px; } .grow { flex: 1; }`,
 })
-export class ReceptionAppointments extends AppointmentActions implements OnInit {
+export class AdminAppointments extends AppointmentActions implements OnInit {
   protected readonly statuses = ['Confirmed', 'CheckedIn', 'Completed', 'Cancelled', 'NoShow'];
   protected date = todayIso(); protected doctorId: number | null = null; protected status = ''; protected q = '';
   protected readonly items = signal<Appointment[]>([]);
@@ -138,7 +138,7 @@ export class ReceptionAppointments extends AppointmentActions implements OnInit 
 
 // ---------------------------------------------------------------- Patients
 @Component({
-  selector: 'm-reception-patients',
+  selector: 'm-admin-patients',
   imports: [...COMMON, RouterLink, EmptyState, ReactiveFormsModule, NzModalModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -152,7 +152,7 @@ export class ReceptionAppointments extends AppointmentActions implements OnInit 
           <tr><td>{{ p.firstName }} {{ p.lastName }}</td><td>{{ p.email }}</td><td>{{ p.phone || '—' }}</td>
             <td>@if (!p.isActive) { <span class="m-tag danger">Deactivated</span> } @else { <span class="m-tag ok">Active</span> }</td>
             <td><div class="m-actions">
-              <a nz-button nzSize="small" nzType="primary" routerLink="/reception/book" [queryParams]="{ patientId: p.id }">Book</a>
+              <a nz-button nzSize="small" nzType="primary" routerLink="/admin/book" [queryParams]="{ patientId: p.id }">Book</a>
               <button nz-button nzSize="small" class="m-btn-secondary" (click)="openForm(p)">Edit</button>
               @if (p.isActive) { <button nz-button nzSize="small" class="m-btn-danger" nz-popconfirm nzPopconfirmTitle="Deactivate this patient account? They will be signed out immediately." (nzOnConfirm)="setActive(p, false)">Deactivate</button> }
               @else { <button nz-button nzSize="small" class="m-btn-secondary" (click)="setActive(p, true)">Activate</button> }
@@ -181,7 +181,7 @@ export class ReceptionAppointments extends AppointmentActions implements OnInit 
   styles: `:host { display: contents; } .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .grid label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; } .wide { grid-column: 1 / -1; }`,
 })
-export class ReceptionPatients implements OnInit {
+export class AdminPatients implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly msg = inject(NzMessageService);
   readonly create = input<string | undefined>();
@@ -219,7 +219,7 @@ export class ReceptionPatients implements OnInit {
 
 // ---------------------------------------------------------------- Doctors
 @Component({
-  selector: 'm-reception-doctors',
+  selector: 'm-admin-doctors',
   imports: [...COMMON, RouterLink, ClinicDatePipe, LkrPipe, ReactiveFormsModule, NzModalModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -232,7 +232,7 @@ export class ReceptionPatients implements OnInit {
           <td>{{ d.nextAvailable ? (d.nextAvailable | clinic: 'EEE d MMM, hh:mm a') : '—' }}</td>
           <td>@if (!d.isActive) { <span class="m-tag danger">Deactivated</span> } @else if (d.invitationPending) { <span class="m-tag warn">Invitation pending</span> } @else { <span class="m-tag ok">Active</span> }</td>
           <td><div class="m-actions">
-            <a nz-button nzSize="small" class="m-btn-secondary" [routerLink]="['/reception/doctors', d.id, 'schedule']">Schedule</a>
+            <a nz-button nzSize="small" class="m-btn-secondary" [routerLink]="['/admin/doctors', d.id, 'schedule']">Schedule</a>
             <button nz-button nzSize="small" class="m-btn-secondary" (click)="openForm(d)">Edit</button>
             @if (d.invitationPending) { <button nz-button nzSize="small" class="m-btn-secondary" (click)="resend(d)">Resend invite</button> }
             <button nz-button nzSize="small" [class]="d.isActive ? 'm-btn-danger' : 'm-btn-secondary'" (click)="toggle(d)">{{ d.isActive ? 'Deactivate' : 'Activate' }}</button>
@@ -254,14 +254,14 @@ export class ReceptionPatients implements OnInit {
           <label class="wide">Biography<textarea nz-input formControlName="bio" maxlength="1000"></textarea></label>
           @if (error()) { <p class="m-error wide">{{ error() }}</p> }
           <div class="wide"><button nz-button nzType="primary" nzBlock>Save</button></div>
-          @if (!editing()) { <p class="m-muted wide">The doctor receives a single-use invitation link (simulated email) to set their own password. Reception never sees or sets doctors' passwords.</p> }
+          @if (!editing()) { <p class="m-muted wide">The doctor receives a single-use invitation link (simulated email) to set their own password. The Admin never sees or sets doctors' passwords.</p> }
         </form>
       </ng-container>
     </nz-modal>`,
   styles: `:host { display: contents; } .small { font-size: 12px; } .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .grid label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; } .wide { grid-column: 1 / -1; }`,
 })
-export class ReceptionDoctors implements OnInit {
+export class AdminDoctors implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly msg = inject(NzMessageService);
   protected readonly items = signal<DoctorSummary[]>([]);

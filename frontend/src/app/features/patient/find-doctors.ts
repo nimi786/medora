@@ -92,7 +92,7 @@ export class FindDoctors implements OnInit {
   readonly specializationIdParam = input<string | undefined>(undefined, { alias: 'specializationId' });
 
   protected readonly today = todayIso();
-  protected readonly bookBase = this.auth.role() === 'Receptionist' ? '/reception/book' : '/patient/book';
+  protected readonly bookBase = this.auth.role() === 'Admin' ? '/admin/book' : '/patient/book';
   protected q = '';
   protected specializationId: number | null = null;
   protected date = '';

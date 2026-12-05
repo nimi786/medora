@@ -46,7 +46,7 @@ export class AuthService {
   homeFor(role: Role | null): string {
     switch (role) {
       case 'Doctor': return '/doctor/dashboard';
-      case 'Receptionist': return '/reception/dashboard';
+      case 'Admin': return '/admin/dashboard';
       case 'Patient': return '/patient/dashboard';
       default: return '/login';
     }

@@ -19,14 +19,14 @@ interface Summary {
   schedules: { doctorId: number; doctor: string; day: string; start: string; end: string; slotMinutes: number }[];
 }
 
-/** Database-driven operational reports. Doctors see only their own data; payment figures are receptionist-only. */
+/** Database-driven operational reports. Doctors see only their own data; payment figures are Admin-only. */
 @Component({
   selector: 'm-reports',
   imports: [FormsModule, NzButtonModule, NzInputModule, NzTableModule, ClinicDatePipe, LkrPipe, StatCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="m-head"><div><h1 class="m-page-title">Reports</h1>
-      <p class="m-page-sub">{{ isReception ? 'Clinic-wide figures' : 'Your appointments only' }} · generated live from the database.</p></div>
+      <p class="m-page-sub">{{ isAdmin ? 'Clinic-wide figures' : 'Your appointments only' }} · generated live from the database.</p></div>
       <div class="m-actions">
         <label class="f">From<input nz-input type="date" [(ngModel)]="from" (ngModelChange)="load()" /></label>
         <label class="f">To<input nz-input type="date" [(ngModel)]="to" (ngModelChange)="load()" /></label>
@@ -48,8 +48,8 @@ interface Summary {
 
       <section><h2 class="m-section-title">Doctors</h2>
         <div class="m-card m-table-wrap"><nz-table [nzData]="s.byDoctor" [nzShowPagination]="false" nzSize="small">
-          <thead><tr><th>Doctor</th><th>Specialization</th><th>Total</th><th>Completed</th><th>Cancelled</th><th>No-show</th>@if (isReception) { <th>Revenue</th> }</tr></thead>
-          <tbody>@for (d of s.byDoctor; track d.doctorId) { <tr><td>{{ d.doctor }}</td><td>{{ d.specialization }}</td><td>{{ d.total }}</td><td>{{ d.completed }}</td><td>{{ d.cancelled }}</td><td>{{ d.noShow }}</td>@if (isReception) { <td>{{ d.revenue | lkr }}</td> }</tr> }</tbody>
+          <thead><tr><th>Doctor</th><th>Specialization</th><th>Total</th><th>Completed</th><th>Cancelled</th><th>No-show</th>@if (isAdmin) { <th>Revenue</th> }</tr></thead>
+          <tbody>@for (d of s.byDoctor; track d.doctorId) { <tr><td>{{ d.doctor }}</td><td>{{ d.specialization }}</td><td>{{ d.total }}</td><td>{{ d.completed }}</td><td>{{ d.cancelled }}</td><td>{{ d.noShow }}</td>@if (isAdmin) { <td>{{ d.revenue | lkr }}</td> }</tr> }</tbody>
         </nz-table></div></section>
 
       @if (s.payments; as p) {
@@ -83,7 +83,7 @@ interface Summary {
 })
 export class Reports implements OnInit {
   private readonly http = inject(HttpClient);
-  protected readonly isReception = inject(AuthService).role() === 'Receptionist';
+  protected readonly isAdmin = inject(AuthService).role() === 'Admin';
   protected from = addDays(todayIso(), -30);
   protected to = addDays(todayIso(), 30);
   protected readonly s = signal<Summary | null>(null);

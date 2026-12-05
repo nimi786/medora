@@ -17,6 +17,13 @@ export const routes: Routes = [
   { path: 'reset-password', title: 'Reset password · Medora', loadComponent: () => auth().then((m) => m.SetPassword), data: { mode: 'reset' } },
   { path: 'accept-invitation', title: 'Set your password · Medora', loadComponent: () => auth().then((m) => m.SetPassword), data: { mode: 'invitation' } },
   { path: 'dev/mailbox', title: 'Development mailbox · Medora', loadComponent: () => auth().then((m) => m.DevMailbox) },
+  // Backward-compatible redirects for the former Receptionist URLs (decision D15). Query parameters are kept,
+  // and the Admin area's own guards still apply after the redirect.
+  { path: 'reception', pathMatch: 'full', redirectTo: 'admin/dashboard' },
+  { path: 'reception/doctors/:doctorId/schedule', redirectTo: 'admin/doctors/:doctorId/schedule' },
+  { path: 'reception/book/:doctorId', redirectTo: 'admin/book/:doctorId' },
+  { path: 'reception/:page', redirectTo: 'admin/:page' },
+  { path: 'admin', pathMatch: 'full', redirectTo: 'admin/dashboard' },
   {
     path: '',
     canActivate: [signedInGuard],
@@ -24,7 +31,7 @@ export const routes: Routes = [
     children: [
       { path: 'status', title: 'System Status · Medora', data: { heading: 'System Status' }, loadComponent: () => import('./features/system/system-status').then((m) => m.SystemStatus) },
       { path: 'notifications', title: 'Notifications · Medora', data: { heading: 'Notifications' }, loadComponent: () => import('./features/shared/notifications').then((m) => m.Notifications) },
-      { path: 'reports', title: 'Reports · Medora', data: { heading: 'Reports' }, canActivate: [roleGuard('Doctor', 'Receptionist')], loadComponent: () => import('./features/shared/reports').then((m) => m.Reports) },
+      { path: 'reports', title: 'Reports · Medora', data: { heading: 'Reports' }, canActivate: [roleGuard('Doctor', 'Admin')], loadComponent: () => import('./features/shared/reports').then((m) => m.Reports) },
 
       // ---------- Patient ----------
       {
@@ -49,17 +56,17 @@ export const routes: Routes = [
         ],
       },
 
-      // ---------- Receptionist ----------
+      // ---------- Admin (formerly Receptionist, decision D15) ----------
       {
-        path: 'reception', canActivate: [roleGuard('Receptionist')], children: [
-          { path: 'dashboard', title: 'Dashboard · Medora', data: { heading: 'Dashboard' }, loadComponent: () => import('./features/reception/reception-pages').then((m) => m.ReceptionDashboard) },
-          { path: 'appointments', title: 'Appointments · Medora', data: { heading: 'Appointments' }, loadComponent: () => import('./features/reception/reception-pages').then((m) => m.ReceptionAppointments) },
+        path: 'admin', canActivate: [roleGuard('Admin')], children: [
+          { path: 'dashboard', title: 'Dashboard · Medora', data: { heading: 'Dashboard' }, loadComponent: () => import('./features/admin/admin-pages').then((m) => m.AdminDashboard) },
+          { path: 'appointments', title: 'Appointments · Medora', data: { heading: 'Appointments' }, loadComponent: () => import('./features/admin/admin-pages').then((m) => m.AdminAppointments) },
           { path: 'book', title: 'Book Appointment · Medora', data: { heading: 'Book Appointment / Choose Doctor' }, loadComponent: () => import('./features/patient/find-doctors').then((m) => m.FindDoctors) },
           { path: 'book/:doctorId', title: 'Book Appointment · Medora', data: { heading: 'Book Appointment' }, loadComponent: () => import('./features/patient/book-appointment').then((m) => m.BookAppointment) },
-          { path: 'patients', title: 'Patients · Medora', data: { heading: 'Patients' }, loadComponent: () => import('./features/reception/reception-pages').then((m) => m.ReceptionPatients) },
-          { path: 'doctors', title: 'Doctors · Medora', data: { heading: 'Doctors' }, loadComponent: () => import('./features/reception/reception-pages').then((m) => m.ReceptionDoctors) },
+          { path: 'patients', title: 'Patients · Medora', data: { heading: 'Patients' }, loadComponent: () => import('./features/admin/admin-pages').then((m) => m.AdminPatients) },
+          { path: 'doctors', title: 'Doctors · Medora', data: { heading: 'Doctors' }, loadComponent: () => import('./features/admin/admin-pages').then((m) => m.AdminDoctors) },
           { path: 'doctors/:doctorId/schedule', title: 'Doctor Schedule · Medora', data: { heading: 'Doctors / Schedule' }, loadComponent: () => import('./features/doctor/doctor-pages').then((m) => m.Schedule) },
-          { path: 'messages', title: 'Message Log · Medora', data: { heading: 'Message Log' }, loadComponent: () => import('./features/reception/reception-pages').then((m) => m.MessageLog) },
+          { path: 'messages', title: 'Message Log · Medora', data: { heading: 'Message Log' }, loadComponent: () => import('./features/admin/admin-pages').then((m) => m.MessageLog) },
           { path: 'profile', title: 'My Profile · Medora', data: { heading: 'My Profile' }, loadComponent: () => import('./features/shared/profile').then((m) => m.Profile) },
         ],
       },

@@ -227,7 +227,7 @@ export class DoctorPatients implements OnInit {
   }
 }
 
-// ---------------------------------------------------------------- Schedule & leave (doctor own; receptionist any)
+// ---------------------------------------------------------------- Schedule & leave (doctor own; Admin any)
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 @Component({
@@ -237,7 +237,7 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
   template: `
     <div class="m-head"><div><h1 class="m-page-title">Schedule &amp; Leave</h1>
       <p class="m-page-sub">{{ doctor()?.name }} · Weekly sessions define the bookable slots (Asia/Colombo time).</p></div>
-      @if (isReception) { <a nz-button class="m-btn-secondary" routerLink="/reception/doctors">Back to doctors</a> }</div>
+      @if (isAdmin) { <a nz-button class="m-btn-secondary" routerLink="/admin/doctors">Back to doctors</a> }</div>
 
     <section class="m-card pad">
       <h2 class="m-section-title">Weekly sessions</h2>
@@ -281,9 +281,9 @@ export class Schedule implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly msg = inject(NzMessageService);
   private readonly auth = inject(AuthService);
-  /** Route param for receptionists (/reception/doctors/:doctorId/schedule). Doctors manage their own. */
+  /** Route param for Admins (/admin/doctors/:doctorId/schedule). Doctors manage their own. */
   readonly doctorId = input<string | undefined>();
-  protected readonly isReception = this.auth.role() === 'Receptionist';
+  protected readonly isAdmin = this.auth.role() === 'Admin';
   protected readonly days = DAYS;
   protected readonly doctor = signal<DoctorSummary | null>(null);
   protected readonly sessions = signal<Session[]>([]);

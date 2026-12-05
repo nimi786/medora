@@ -1,5 +1,6 @@
 // Types mirroring the Medora API DTOs (backend/Medora.Api/Features/**).
-export type Role = 'Patient' | 'Doctor' | 'Receptionist';
+/** Exactly three roles. 'Admin' is the former Receptionist role (decision D15). */
+export type Role = 'Patient' | 'Doctor' | 'Admin';
 
 export interface Me { id: string; email: string; firstName: string; lastName: string; role: Role; }
 

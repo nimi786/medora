@@ -29,9 +29,9 @@ describe('AppShell', () => {
     expect(el.textContent).not.toContain('Nimal Raj');
   });
 
-  it('shows the staff menu for a receptionist', async () => {
+  it('shows the staff menu for an Admin', async () => {
     await TestBed.configureTestingModule({ imports: [AppShell], providers: [provideRouter([]), ...providers] }).compileComponents();
-    TestBed.inject(AuthService).user.set({ id: '2', email: 'r@example.test', firstName: 'Dilani', lastName: 'J', role: 'Receptionist' });
+    TestBed.inject(AuthService).user.set({ id: '2', email: 'r@example.test', firstName: 'Dilani', lastName: 'J', role: 'Admin' });
     const fixture = TestBed.createComponent(AppShell);
     fixture.detectChanges();
     const labels = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('aside .nav a')).map((a) => a.textContent?.trim());

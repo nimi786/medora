@@ -25,15 +25,15 @@ export const NAV: Record<Role, NavItem[]> = {
     { label: 'Notifications', icon: 'bell', link: '/notifications' },
     { label: 'My Profile', icon: 'user', link: '/doctor/profile' },
   ],
-  Receptionist: [
-    { label: 'Dashboard', icon: 'dashboard', link: '/reception/dashboard' },
-    { label: 'Appointments', icon: 'calendar', link: '/reception/appointments' },
-    { label: 'Book Appointment', icon: 'check', link: '/reception/book' },
-    { label: 'Patients', icon: 'user', link: '/reception/patients' },
-    { label: 'Doctors', icon: 'heart', link: '/reception/doctors' },
+  Admin: [
+    { label: 'Dashboard', icon: 'dashboard', link: '/admin/dashboard' },
+    { label: 'Appointments', icon: 'calendar', link: '/admin/appointments' },
+    { label: 'Book Appointment', icon: 'check', link: '/admin/book' },
+    { label: 'Patients', icon: 'user', link: '/admin/patients' },
+    { label: 'Doctors', icon: 'heart', link: '/admin/doctors' },
     { label: 'Reports', icon: 'pulse', link: '/reports' },
-    { label: 'Message Log', icon: 'bell', link: '/reception/messages' },
-    { label: 'My Profile', icon: 'user', link: '/reception/profile' },
+    { label: 'Message Log', icon: 'bell', link: '/admin/messages' },
+    { label: 'My Profile', icon: 'user', link: '/admin/profile' },
   ],
 };
 

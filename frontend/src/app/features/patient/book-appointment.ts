@@ -15,7 +15,7 @@ import { PaymentDialog } from '../../shared/ui/payment-dialog';
 
 /**
  * Book Appointment from design-reference/Book.dc.html (duplicated dashboard block removed).
- * One component serves three flows: patient booking, receptionist booking for a patient, and rescheduling.
+ * One component serves three flows: patient booking, Admin booking for a patient, and rescheduling.
  */
 @Component({
   selector: 'm-book-appointment',
@@ -34,7 +34,7 @@ export class BookAppointment implements OnInit {
   readonly date = input<string | undefined>();
   readonly patientId = input<string | undefined>();
 
-  protected readonly isReception = this.auth.role() === 'Receptionist';
+  protected readonly isAdmin = this.auth.role() === 'Admin';
   protected readonly doctor = signal<DoctorSummary | null>(null);
   protected readonly original = signal<Appointment | null>(null);
   protected readonly selectedDate = signal(todayIso());
@@ -46,7 +46,7 @@ export class BookAppointment implements OnInit {
   protected readonly booked = signal<Appointment | null>(null);
   protected readonly paying = signal<Appointment | null>(null);
   protected reason = '';
-  // receptionist: patient picker
+  // Admin: patient picker
   protected readonly patients = signal<Patient[]>([]);
   protected patient: number | null = null;
 
@@ -71,7 +71,7 @@ export class BookAppointment implements OnInit {
       } else if (!this.date() && this.doctor()?.nextAvailable) {
         this.selectedDate.set(this.doctor()!.nextAvailable!.slice(0, 10));
       }
-      if (this.isReception) {
+      if (this.isAdmin) {
         await this.searchPatients('');
         if (this.patientId()) this.patient = Number(this.patientId());
       }
@@ -101,14 +101,14 @@ export class BookAppointment implements OnInit {
   protected async confirm(): Promise<void> {
     const slot = this.selected();
     if (!slot) { this.error.set('Please select a time slot.'); return; }
-    if (this.isReception && !this.isReschedule() && !this.patient) { this.error.set('Please select the patient.'); return; }
+    if (this.isAdmin && !this.isReschedule() && !this.patient) { this.error.set('Please select the patient.'); return; }
     this.busy.set(true); this.error.set(null);
     try {
       const a = this.isReschedule()
         ? await firstValueFrom(this.http.post<Appointment>(`/api/appointments/${this.original()!.id}/reschedule`, { startAt: slot.startAt }))
         : await firstValueFrom(this.http.post<Appointment>('/api/appointments', {
             doctorId: Number(this.doctorId()), startAt: slot.startAt, reason: this.reason.trim() || null,
-            patientId: this.isReception ? this.patient : null,
+            patientId: this.isAdmin ? this.patient : null,
           }));
       this.booked.set(a);
     } catch (e) {
@@ -118,7 +118,7 @@ export class BookAppointment implements OnInit {
     } finally { this.busy.set(false); }
   }
 
-  protected cancel(): void { void this.router.navigateByUrl(this.isReception ? '/reception/appointments' : '/patient/doctors'); }
+  protected cancel(): void { void this.router.navigateByUrl(this.isAdmin ? '/admin/appointments' : '/patient/doctors'); }
 
   protected paid(ok: boolean): void {
     const a = this.paying(); this.paying.set(null);
