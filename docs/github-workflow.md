@@ -7,15 +7,16 @@ merges through reviewed pull requests, so every member's **genuine** contributio
 
 | Item | Value |
 |---|---|
-| **Team repository** | **https://github.com/savithdev/medora** (private, owner: R. Savithkumar / `savithdev`) |
+| **Official team repository (since 6 Dec 2026)** | **https://github.com/nimi786/medora** (public, owner: `nimi786`) |
 | Default branch | `main` |
-| Earlier group repository | `nimi786/medora` (public, Angular scaffold and README from Oct–Dec 2026). **Not used any more and never pushed to.** Its 3 commits by nimi786 are preserved inside the new repository's history (see section 2). |
+| Earlier private repository | `savithdev/medora` (3–5 Dec 2026). No longer the team repository; nothing new is pushed there. |
 
 The team agreed to change the stack from the earlier React / Express / MySQL plan to Angular 21, ASP.NET Core 10 and
-SQL Server LocalDB. The team chose a **private** repository so the original university and client documents in `docs/`
-aren't public.
+SQL Server LocalDB. On 6 Dec 2026 the team made the public group repository `nimi786/medora` the official repository
+(decision D22). It is **public**: the original university and client documents in `docs/` and `design-reference/` are
+visible there (they were uploaded by the team), so never add real personal data, keys or secrets.
 
-## 2. How the history was assembled (3 Dec 2026, done once)
+## 2. History (3 Dec 2026, kept for the record; it describes the earlier private repository)
 
 No history was rewritten and nothing was force-pushed:
 
@@ -33,12 +34,13 @@ git remote -v
 ```
 `group` shows `PUSH-DISABLED…` as its push address, and `origin` is `savithdev/medora`.
 
-### Repository settings (owner: savithdev)
-- **Settings → Collaborators → Add people:** invite Y. Sukirthan and M. Nimalraj by their GitHub usernames. Each
-  accepts the email invitation, or goes to https://github.com/savithdev/medora/invitations.
-- **Protecting `main`:** on a *private* repository, branch rulesets need a paid plan (GitHub Pro or Team). On the free
-  plan the team agrees by convention: **never push directly to `main`, and never use `--force`.** All changes go
-  through a pull request reviewed by another member (section 3).
+### Repository settings (owner: nimi786)
+- **Settings → Collaborators → Add people:** the owner invites the other members by their GitHub usernames; each
+  accepts the email invitation.
+- **Protecting `main`:** public repositories can use branch rulesets on the free plan. Whether or not one is set, the
+  team agrees: **never use `--force`**, and changes after the demo go through a pull request reviewed by another
+  member (section 3).
+- To point an existing clone at the official repository: `git remote set-url origin https://github.com/nimi786/medora.git`.
 
 ## 3. Everyday workflow (every member)
 

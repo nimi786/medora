@@ -100,7 +100,7 @@ Each feature is completed end to end. Target: implementation 5 Dec 2026; final d
 | 7 | Final security and regression review | ✅ Approved 6 Dec: 3 small corrections, 1 new backend test, 1 test-timeout fix; backend **75 / 75 passed** (user, VS Code, 6 Dec; 0 failed, 0 skipped); Vitest **65 / 65** |
 | 8 | Final documentation and demonstration readiness | ✅ Approved 6 Dec: README, CLAUDE.md, architecture, decisions, RTM, demo guide, setup guide updated; new `release-readiness.md`. Fresh install and final browser re-check **pending** |
 | 8b | Final completion (6 Dec): private-notes privacy fix (D21), focused review, portability check, docs and handover | ✅ Done and verified: 1 backend fix, 1 new backend test; backend **75 / 75 passed** (user, VS Code, 6 Dec; 0 failed, 0 skipped), build succeeded (191.1 s); Vitest **65 / 65**; **140 / 140** automated tests. Source code frozen 6 Dec. **Pending:** final browser re-check, fresh install |
-| 9 | GitHub upload — **prohibited until separate explicit approval** | ⛔ |
+| 9 | GitHub upload to the official team repository https://github.com/nimi786/medora (`main`) | ✅ Authorized by the user on 6 Dec; normal fast-forward push on top of the team's existing history (no force, no history rewrite). Details: `ai-usage-log.md` and decision D22 |
 
 ### Phase 1 evidence (5 Dec 2026, run by Claude Code inside Claude Desktop; no database or API involved)
 | Check | Result |

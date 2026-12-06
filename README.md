@@ -49,9 +49,9 @@ PowerShell execution policy, troubleshooting and a fresh-install checklist. Team
 Prerequisites: Git, .NET SDK 10, Node.js 24 LTS, SQL Server 2019 Express LocalDB. No global Angular CLI and no
 administrator rights are needed to set up or run Medora. Use `npm.cmd` / `npx.cmd`.
 
-Repository (private, invitation required): **https://github.com/savithdev/medora**
+Official team repository (public): **https://github.com/nimi786/medora**
 ```powershell
-git clone https://github.com/savithdev/medora.git Medora
+git clone https://github.com/nimi786/medora.git Medora
 ```
 ```powershell
 cd Medora

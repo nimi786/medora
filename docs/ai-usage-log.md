@@ -141,3 +141,22 @@ It records only what actually happened. The team reviews, tests and takes respon
   and re-split the one affected table row. No other file was affected (checked).
 - Still pending and marked as such: final browser re-check after the 6 Dec changes, and a fresh installation on a
   clean PC. No Git or GitHub operations.
+
+### 6 Dec 2026 — Phase 9: publication to the official team repository (user-authorized)
+- The user explicitly authorized Git and GitHub operations for one task: publishing the final source to
+  `https://github.com/nimi786/medora` (`main`), never to any other repository and never with force.
+- Claude Code inspected the local repository (origin `savithdev/medora`, 66 uncommitted changes) and cloned the
+  official repository into a separate folder (`Development\_medora-phase9\target`); the working project's Git
+  configuration, branches and files were not changed apart from the documentation edits listed below. A full local
+  backup (including `.git` and the uncommitted work, without generated folders) was made first.
+- Findings: the repository is **public**; its `main` already contained the team's manual uploads (17 commits by
+  nimi786 and SavithDev) and matched the final tested source byte for byte (143 / 143 files after Git normalisation),
+  except `.github/pull_request_template.md`. All history was scanned: no secrets, keys, certificates, database files,
+  user-secrets or real Zoom links; an old Angular build cache (`.angular/cache`, generated, no secrets) exists in
+  earlier commits and is not in the current tree. The original PDF/PPTX and design-reference files were already public
+  there (uploaded by the team).
+- Changes published (documentation only, no application code): the missing PR template, active repository URLs in
+  `README.md`, `docs/team-setup-guide.md` and `docs/github-workflow.md` (historical records kept), decision D22, the
+  Phase 9 row in `progress-tracker.md` and this entry. One normal commit by the user's own Git identity (SavithDev) with
+  the Claude co-author trailer, pushed as a fast-forward. The test suites were not re-run because the application source
+  is unchanged (backend 75 / 75 and frontend 65 / 65 were reported by the user on 6 Dec).
