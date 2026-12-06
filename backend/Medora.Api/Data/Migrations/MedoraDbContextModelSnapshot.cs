@@ -802,8 +802,8 @@ namespace Medora.Api.Data.Migrations
                         {
                             Id = new Guid("7a1f0d3e-0000-4000-8000-000000000003"),
                             ConcurrencyStamp = "7a1f0d3e-0000-4000-8000-000000000003",
-                            Name = "Receptionist",
-                            NormalizedName = "RECEPTIONIST"
+                            Name = "Admin",
+                            NormalizedName = "ADMIN"
                         });
                 });
 

@@ -220,11 +220,12 @@ public class MedoraDbContext(DbContextOptions<MedoraDbContext> options, IDataPro
             e.HasIndex(x => x.AtUtc);
         });
 
-        // Roles are fixed reference data (exactly three — no admin role). Fixed IDs keep the seed idempotent.
+        // Roles are fixed reference data (exactly three; "Admin" is the renamed Receptionist role, same ID — decision D15).
+        // Fixed IDs keep the seed idempotent. Never add a fourth role or a superuser.
         b.Entity<IdentityRole<Guid>>().HasData(
             Role("7a1f0d3e-0000-4000-8000-000000000001", Domain.Roles.Patient),
             Role("7a1f0d3e-0000-4000-8000-000000000002", Domain.Roles.Doctor),
-            Role("7a1f0d3e-0000-4000-8000-000000000003", Domain.Roles.Receptionist));
+            Role("7a1f0d3e-0000-4000-8000-000000000003", Domain.Roles.Admin));
     }
 
     private static IdentityRole<Guid> Role(string id, string name) => new()

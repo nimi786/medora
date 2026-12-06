@@ -12,15 +12,15 @@ public static class ClaimsExtensions
         Guid.Parse(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new InvalidOperationException("No user id claim."));
 
     public static string Role(this ClaimsPrincipal user) =>
-        user.IsInRole(Roles.Receptionist) ? Roles.Receptionist : user.IsInRole(Roles.Doctor) ? Roles.Doctor : Roles.Patient;
+        user.IsInRole(Roles.Admin) ? Roles.Admin : user.IsInRole(Roles.Doctor) ? Roles.Doctor : Roles.Patient;
 }
 
 public static class Policies
 {
     public const string Patient = "PatientOnly";
     public const string Doctor = "DoctorOnly";
-    public const string Receptionist = "ReceptionistOnly";
-    public const string Staff = "Staff"; // Doctor or Receptionist
+    public const string Admin = "AdminOnly";
+    public const string Staff = "Staff"; // Doctor or Admin
 }
 
 public static class ApiResults

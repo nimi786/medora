@@ -103,8 +103,8 @@ builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
     .AddPolicy(Policies.Patient, p => p.RequireRole(Roles.Patient))
     .AddPolicy(Policies.Doctor, p => p.RequireRole(Roles.Doctor))
-    .AddPolicy(Policies.Receptionist, p => p.RequireRole(Roles.Receptionist))
-    .AddPolicy(Policies.Staff, p => p.RequireRole(Roles.Doctor, Roles.Receptionist));
+    .AddPolicy(Policies.Admin, p => p.RequireRole(Roles.Admin))
+    .AddPolicy(Policies.Staff, p => p.RequireRole(Roles.Doctor, Roles.Admin));
 
 // ---------- Rate limiting for sensitive anonymous auth endpoints ----------
 builder.Services.AddRateLimiter(o =>

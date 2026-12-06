@@ -54,7 +54,7 @@ public class PatientUpsertRequest
 {
     [Required, MaxLength(100)] public string FirstName { get; set; } = "";
     [Required, MaxLength(100)] public string LastName { get; set; } = "";
-    [EmailAddress, MaxLength(256)] public string? Email { get; set; } // create only (reception)
+    [EmailAddress, MaxLength(256)] public string? Email { get; set; } // create only (Admin)
     [Phone, MaxLength(20)] public string? Phone { get; set; }
     public DateOnly? DateOfBirth { get; set; }
     [MaxLength(20)] public string? Gender { get; set; }
@@ -82,8 +82,8 @@ public static class DirectoryEndpoints
         d.MapGet("/{id:int}/leaves", GetLeaves).RequireAuthorization(Policies.Staff);
         d.MapPost("/{id:int}/leaves", AddLeave).RequireAuthorization(Policies.Staff);
         d.MapDelete("/{id:int}/leaves/{leaveId:int}", DeleteLeave).RequireAuthorization(Policies.Staff);
-        d.MapPost("/invitations", InviteDoctor).RequireAuthorization(Policies.Receptionist);
-        d.MapPost("/{id:int}/invitations/resend", ResendInvitation).RequireAuthorization(Policies.Receptionist);
+        d.MapPost("/invitations", InviteDoctor).RequireAuthorization(Policies.Admin);
+        d.MapPost("/{id:int}/invitations/resend", ResendInvitation).RequireAuthorization(Policies.Admin);
         d.MapPut("/{id:int}", UpdateDoctor).RequireAuthorization(Policies.Staff);
 
         var p = api.MapGroup("/patients").WithTags("Patients");
@@ -91,10 +91,10 @@ public static class DirectoryEndpoints
         p.MapPut("/me", UpdateMyPatientProfile).RequireAuthorization(Policies.Patient);
         p.MapGet("", SearchPatients).RequireAuthorization(Policies.Staff);
         p.MapGet("/{id:int}", GetPatient).RequireAuthorization(Policies.Staff);
-        p.MapPost("", CreatePatient).RequireAuthorization(Policies.Receptionist);
-        p.MapPut("/{id:int}", UpdatePatient).RequireAuthorization(Policies.Receptionist);
+        p.MapPost("", CreatePatient).RequireAuthorization(Policies.Admin);
+        p.MapPut("/{id:int}", UpdatePatient).RequireAuthorization(Policies.Admin);
 
-        var u = api.MapGroup("/users").WithTags("Users").RequireAuthorization(Policies.Receptionist);
+        var u = api.MapGroup("/users").WithTags("Users").RequireAuthorization(Policies.Admin);
         u.MapPost("/{userId:guid}/deactivate", (Guid userId, ClaimsPrincipal me, UserManager<AppUser> users) => SetActive(userId, false, me, users));
         u.MapPost("/{userId:guid}/activate", (Guid userId, ClaimsPrincipal me, UserManager<AppUser> users) => SetActive(userId, true, me, users));
     }
@@ -106,7 +106,7 @@ public static class DirectoryEndpoints
     private static async Task<IResult> SearchDoctors(ClaimsPrincipal user, MedoraDbContext db, SlotService slots,
         string? q, int? specializationId, DateOnly? date, bool? includeInactive)
     {
-        var staff = user.IsInRole(Roles.Receptionist);
+        var staff = user.IsInRole(Roles.Admin);
         var query = Doctors(db);
         if (!(staff && includeInactive == true)) query = query.Where(x => x.IsActive && x.User.IsActive);
         if (specializationId is { } sid) query = query.Where(x => x.SpecializationId == sid);
@@ -133,9 +133,9 @@ public static class DirectoryEndpoints
     private static async Task<IResult> GetDoctor(int id, ClaimsPrincipal user, MedoraDbContext db, SlotService slots)
     {
         var doc = await Doctors(db).FirstOrDefaultAsync(x => x.Id == id);
-        if (doc is null || (!doc.IsActive && !user.IsInRole(Roles.Receptionist))) return ApiResults.NotFound("Doctor not found.");
+        if (doc is null || (!doc.IsActive && !user.IsInRole(Roles.Admin))) return ApiResults.NotFound("Doctor not found.");
         var next = await slots.NextAvailableAsync(doc.Id, DateOnly.FromDateTime(slots.Now.DateTime));
-        var staff = user.IsInRole(Roles.Receptionist);
+        var staff = user.IsInRole(Roles.Admin);
         return Results.Ok(ToDto(doc, next, true, staff, staff && !doc.User.EmailConfirmed));
     }
 
@@ -157,7 +157,7 @@ public static class DirectoryEndpoints
             .OrderBy(s => s.DayOfWeek).ThenBy(s => s.StartTime).ToListAsync())
             .Select(s => new SessionDto(s.Id, (int)s.DayOfWeek, s.StartTime.ToString("HH:mm"), s.EndTime.ToString("HH:mm"), s.SlotMinutes)));
 
-    /// <summary>Doctor (own) or receptionist replaces the weekly schedule. Overlaps are rejected by validation AND a DB trigger.</summary>
+    /// <summary>Doctor (own) or Admin replaces the weekly schedule. Overlaps are rejected by validation AND a DB trigger.</summary>
     private static async Task<IResult> ReplaceSessions(int id, List<SessionInput> input, ClaimsPrincipal user, MedoraDbContext db)
     {
         if (!await CanManageDoctor(id, user, db)) return ApiResults.Forbidden("You can only manage your own schedule.");
@@ -225,7 +225,7 @@ public static class DirectoryEndpoints
         return Results.NoContent();
     }
 
-    /// <summary>Receptionist creates a doctor account WITHOUT a password and sends a single-use invitation link.</summary>
+    /// <summary>Admin creates a doctor account WITHOUT a password and sends a single-use invitation link.</summary>
     private static async Task<IResult> InviteDoctor(DoctorUpsertRequest req, UserManager<AppUser> users, MedoraDbContext db,
         IEmailSender email, IOptions<MedoraAuthOptions> opt)
     {
@@ -274,8 +274,8 @@ public static class DirectoryEndpoints
         if (doc is null) return ApiResults.NotFound("Doctor not found.");
         if (!await db.Specializations.AnyAsync(s => s.Id == req.SpecializationId)) return ApiResults.Validation("specializationId", "Unknown specialization.");
         doc.User.FirstName = req.FirstName.Trim(); doc.User.LastName = req.LastName.Trim(); doc.User.PhoneNumber = req.Phone;
-        // Doctors may edit their profile text; only reception changes fee and specialization (clinic data).
-        if (user.IsInRole(Roles.Receptionist)) Apply(doc, req);
+        // Doctors may edit their profile text; only Admin changes fee and specialization (clinic data).
+        if (user.IsInRole(Roles.Admin)) Apply(doc, req);
         else { doc.Qualifications = req.Qualifications.Trim(); doc.YearsExperience = req.YearsExperience; doc.Bio = req.Bio?.Trim(); }
         await db.SaveChangesAsync();
         return Results.NoContent();
@@ -288,7 +288,7 @@ public static class DirectoryEndpoints
     }
 
     private static async Task<bool> CanManageDoctor(int doctorId, ClaimsPrincipal user, MedoraDbContext db) =>
-        user.IsInRole(Roles.Receptionist) || (user.IsInRole(Roles.Doctor) && await db.Doctors.AnyAsync(x => x.Id == doctorId && x.UserId == user.UserId()));
+        user.IsInRole(Roles.Admin) || (user.IsInRole(Roles.Doctor) && await db.Doctors.AnyAsync(x => x.Id == doctorId && x.UserId == user.UserId()));
 
     private static DoctorSummaryDto ToDto(Doctor d, DateTimeOffset? next, bool onDate, bool staff, bool pendingInvite) => new(
         d.Id, $"Dr. {d.User.FirstName} {d.User.LastName}", $"{Initial(d.User.FirstName)}{Initial(d.User.LastName)}", d.SpecializationId,
@@ -331,7 +331,7 @@ public static class DirectoryEndpoints
             query = query.Where(p => (p.User.FirstName + " " + p.User.LastName).Contains(t) || p.User.Email!.Contains(t) || (p.User.PhoneNumber ?? "").Contains(t));
         }
         var list = await query.OrderBy(p => p.User.FirstName).ThenBy(p => p.User.LastName).Take(200).ToListAsync();
-        return Results.Ok(list.Select(p => ToDto(p, includeNic: user.IsInRole(Roles.Receptionist))));
+        return Results.Ok(list.Select(p => ToDto(p, includeNic: user.IsInRole(Roles.Admin))));
     }
 
     private static async Task<IResult> GetPatient(int id, ClaimsPrincipal user, MedoraDbContext db)
@@ -340,17 +340,17 @@ public static class DirectoryEndpoints
         if (p is null) return ApiResults.NotFound("Patient not found.");
         if (user.IsInRole(Roles.Doctor) && !await db.Appointments.AnyAsync(a => a.PatientId == id && a.Doctor.UserId == user.UserId()))
             return ApiResults.Forbidden("You can only view your own patients.");
-        return Results.Ok(ToDto(p, includeNic: user.IsInRole(Roles.Receptionist)));
+        return Results.Ok(ToDto(p, includeNic: user.IsInRole(Roles.Admin)));
     }
 
-    /// <summary>Reception registers a walk-in patient (no password). The patient can later activate online via "Forgot password".</summary>
+    /// <summary>Admin registers a walk-in patient (no password). The patient can later activate online via "Forgot password".</summary>
     private static async Task<IResult> CreatePatient(PatientUpsertRequest req, UserManager<AppUser> users, MedoraDbContext db)
     {
         if (ApiResults.Validate(req) is { } invalid) return invalid;
         if (string.IsNullOrWhiteSpace(req.Email)) return ApiResults.Validation("email", "Email is required.");
         if (await users.FindByEmailAsync(req.Email.Trim()) is not null) return ApiResults.Conflict("An account with this email already exists.");
         await using var tx = await db.Database.BeginTransactionAsync();
-        // Email is treated as confirmed because reception verified the patient in person; this lets the patient use
+        // Email is treated as confirmed because the clinic desk (Admin) verified the patient in person; this lets the patient use
         // "Forgot password" to set a password and sign in later.
         var user = new AppUser { UserName = req.Email.Trim(), Email = req.Email.Trim(), FirstName = req.FirstName.Trim(), LastName = req.LastName.Trim(), EmailConfirmed = true };
         var created = await users.CreateAsync(user);
@@ -385,14 +385,14 @@ public static class DirectoryEndpoints
     private static PatientDto ToDto(Patient p, bool includeNic) => new(p.Id, p.UserId, p.User.FirstName, p.User.LastName, p.User.Email!,
         p.User.PhoneNumber, p.DateOfBirth, p.Gender, p.Address, p.EmergencyContact, includeNic ? p.Nic : null, p.User.IsActive, p.User.EmailConfirmed);
 
-    // ---------- user activation (receptionist manages patient & doctor accounts only) ----------
+    // ---------- user activation (Admin manages patient & doctor accounts only) ----------
 
     private static async Task<IResult> SetActive(Guid userId, bool active, ClaimsPrincipal me, UserManager<AppUser> users)
     {
         if (userId == me.UserId()) return ApiResults.BadRequest("You cannot change your own account status.");
         var user = await users.FindByIdAsync(userId.ToString());
         if (user is null) return ApiResults.NotFound("User not found.");
-        if (await users.IsInRoleAsync(user, Roles.Receptionist)) return ApiResults.Forbidden("Receptionist accounts are managed outside the application.");
+        if (await users.IsInRoleAsync(user, Roles.Admin)) return ApiResults.Forbidden("Admin accounts are managed outside the application.");
         user.IsActive = active;
         await users.UpdateAsync(user);
         if (!active) await users.UpdateSecurityStampAsync(user); // existing sessions are rejected on their next request

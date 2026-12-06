@@ -44,7 +44,7 @@ public class DevMailbox
 
 /// <summary>
 /// SIMULATED email delivery. Nothing leaves the machine. The database message log stores only the SAFE body
-/// (no tokens), so receptionists viewing the log can never see verification or reset links.
+/// (no tokens), so Admins viewing the log can never see verification or reset links.
 /// </summary>
 public class SimulatedEmailSender(MedoraDbContext db, DevMailbox mailbox, IConfiguration config) : IEmailSender
 {

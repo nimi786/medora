@@ -50,12 +50,12 @@ public static class OperationsEndpoints
             var list = await q.OrderByDescending(m => m.Id).Take(200).ToListAsync();
             return Results.Ok(list.Select(m => new MessageDto(m.Id, m.Channel.ToString(), m.Recipient, m.Subject, m.Body, m.Status.ToString(), m.Provider,
                 ClinicTime.ToClinic(new DateTimeOffset(m.CreatedAtUtc, TimeSpan.Zero)))));
-        }).RequireAuthorization(Policies.Receptionist).WithTags("Notifications");
+        }).RequireAuthorization(Policies.Admin).WithTags("Notifications");
 
         var d = api.MapGroup("/dashboard").WithTags("Dashboard");
         d.MapGet("/patient", PatientDashboard).RequireAuthorization(Policies.Patient);
         d.MapGet("/doctor", DoctorDashboard).RequireAuthorization(Policies.Doctor);
-        d.MapGet("/reception", ReceptionDashboard).RequireAuthorization(Policies.Receptionist);
+        d.MapGet("/admin", AdminDashboard).RequireAuthorization(Policies.Admin);
 
         var r = api.MapGroup("/reports").WithTags("Reports").RequireAuthorization(Policies.Staff);
         r.MapGet("/summary", Summary);
@@ -104,7 +104,7 @@ public static class OperationsEndpoints
         });
     }
 
-    private static async Task<IResult> ReceptionDashboard(MedoraDbContext db, SlotService slots, IOptions<ClinicOptions> clinic)
+    private static async Task<IResult> AdminDashboard(MedoraDbContext db, SlotService slots, IOptions<ClinicOptions> clinic)
     {
         var now = slots.Now;
         var dayStart = new DateTimeOffset(now.Date, ClinicTime.Offset);
@@ -162,7 +162,7 @@ public static class OperationsEndpoints
             lastAppointment = g.Max(a => a.StartAt),
         }).OrderByDescending(x => x.booked).Take(50);
         var payments = appts.SelectMany(a => a.Payments).ToList();
-        object? paymentSummary = user.IsInRole(Roles.Receptionist) ? new
+        object? paymentSummary = user.IsInRole(Roles.Admin) ? new
         {
             currency = "LKR",
             collected = payments.Where(p => p.Status == PaymentStatus.Succeeded).Sum(p => p.Amount),
@@ -171,7 +171,7 @@ public static class OperationsEndpoints
                 .Select(g => new { method = g.Key.ToString(), count = g.Count(), amount = g.Sum(p => p.Amount) }),
             failedAttempts = payments.Count(p => p.Status == PaymentStatus.Failed),
             unpaidAppointments = appts.Count(a => a.Status is not (AppointmentStatus.Cancelled or AppointmentStatus.NoShow) && !a.Payments.Any(p => p.Status == PaymentStatus.Succeeded)),
-        } : null; // payment figures are receptionist-only
+        } : null; // payment figures are Admin-only
 
         var sessions = await db.DoctorSessions.AsNoTracking().Where(s => s.EffectiveTo == null || s.EffectiveTo >= DateOnly.FromDateTime(slots.Now.DateTime))
             .Select(s => new { s.DoctorId, Doctor = "Dr. " + s.Doctor.User.FirstName + " " + s.Doctor.User.LastName, s.DayOfWeek, s.StartTime, s.EndTime, s.SlotMinutes, DoctorUserId = s.Doctor.UserId })

@@ -67,7 +67,64 @@ public partial class AuthTests(MedoraApiFactory factory)
         var roles = await db.UserRoles.Join(db.Roles, ur => ur.RoleId, r => r.Id, (ur, r) => new { ur.UserId, r.Name })
             .Join(db.Users, x => x.UserId, u => u.Id, (x, u) => new { u.Email, x.Name }).Where(x => x.Email == email).Select(x => x.Name).ToListAsync();
         Assert.Equal([Roles.Patient], roles);
-        Assert.Equal(3, await db.Roles.CountAsync()); // exactly three roles exist — no Admin
+        // Exactly three roles exist (decision D15: Admin is the renamed Receptionist role, not an extra one).
+        Assert.Equal(["ADMIN", "DOCTOR", "PATIENT"], await db.Roles.OrderBy(r => r.NormalizedName).Select(r => r.NormalizedName!).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Receptionist_role_is_renamed_to_Admin_in_place_and_admins_sign_in_as_Admin()
+    {
+        await using var data = new TestData(factory);
+        await using (var db = factory.CreateDbContext())
+        {
+            // Same fixed role ID as before the rename, so existing user-role links are preserved by the migration.
+            var role = await db.Roles.SingleAsync(r => r.Id == new Guid("7a1f0d3e-0000-4000-8000-000000000003"));
+            Assert.Equal("Admin", role.Name);
+            Assert.False(await db.Roles.AnyAsync(r => r.NormalizedName == "RECEPTIONIST"));
+        }
+
+        var (admin, _) = await data.CreateAccountAsync(Roles.Admin);
+        var client = await factory.CreateApiClientAsync();
+        Assert.Equal(HttpStatusCode.OK, (await client.LoginAsync(admin.Email!, TestData.Password)).StatusCode); // fresh sign-in
+        Assert.Equal("Admin", (await client.GetFromJsonAsync<JsonElement>("/api/auth/me")).GetProperty("role").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/dashboard/admin")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/messages")).StatusCode);
+
+        // Patients and doctors still cannot use Admin endpoints.
+        foreach (var other in new[] { Roles.Patient, Roles.Doctor })
+        {
+            var (u, _) = await data.CreateAccountAsync(other);
+            var c = await factory.CreateApiClientAsync();
+            await c.LoginAsync(u.Email!, TestData.Password);
+            Assert.Equal(HttpStatusCode.Forbidden, (await c.GetAsync("/api/dashboard/admin")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await c.GetAsync("/api/messages")).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task Existing_sessions_take_their_role_from_the_database_on_the_next_request()
+    {
+        // This is what keeps sessions working after the rename migration: the security stamp is validated on every
+        // request and the principal is rebuilt from the database, so the role claim follows the database row.
+        await using var data = new TestData(factory);
+        var (user, _) = await data.CreateAccountAsync(Roles.Patient);
+        var client = await factory.CreateApiClientAsync();
+        Assert.Equal(HttpStatusCode.OK, (await client.LoginAsync(user.Email!, TestData.Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/messages")).StatusCode);
+
+        // Change only the user-role link (the security stamp is untouched), as the migration changes only the role row.
+        await using (var db = factory.CreateDbContext())
+        {
+            var link = await db.UserRoles.SingleAsync(ur => ur.UserId == user.Id);
+            db.UserRoles.Remove(link);
+            var adminRoleId = await db.Roles.Where(r => r.NormalizedName == "ADMIN").Select(r => r.Id).SingleAsync();
+            db.UserRoles.Add(new Microsoft.AspNetCore.Identity.IdentityUserRole<Guid> { UserId = user.Id, RoleId = adminRoleId });
+            await db.SaveChangesAsync();
+        }
+
+        // Same cookie, no new sign-in: the session is still valid and now carries the Admin role.
+        Assert.Equal("Admin", (await client.GetFromJsonAsync<JsonElement>("/api/auth/me")).GetProperty("role").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/messages")).StatusCode);
     }
 
     [Fact]
@@ -195,9 +252,9 @@ public partial class AuthTests(MedoraApiFactory factory)
     public async Task Doctor_invitation_sets_first_password_once()
     {
         await using var data = new TestData(factory);
-        var (reception, _) = await data.CreateAccountAsync(Roles.Receptionist);
+        var (admin, _) = await data.CreateAccountAsync(Roles.Admin);
         var staff = await factory.CreateApiClientAsync();
-        Assert.Equal(HttpStatusCode.OK, (await staff.LoginAsync(reception.Email!, TestData.Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await staff.LoginAsync(admin.Email!, TestData.Password)).StatusCode);
 
         var email = TestData.NewEmail("invited"); data.TrackEmail(email);
         var invite = await staff.PostAsJsonAsync("/api/doctors/invitations", new
@@ -223,13 +280,13 @@ public partial class AuthTests(MedoraApiFactory factory)
     {
         await using var data = new TestData(factory);
         var (patient, _) = await data.CreateAccountAsync(Roles.Patient);
-        var (reception, _) = await data.CreateAccountAsync(Roles.Receptionist);
+        var (admin, _) = await data.CreateAccountAsync(Roles.Admin);
         var p = await factory.CreateApiClientAsync();
         Assert.Equal(HttpStatusCode.OK, (await p.LoginAsync(patient.Email!, TestData.Password)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await p.GetAsync("/api/auth/me")).StatusCode);
 
         var staff = await factory.CreateApiClientAsync();
-        await staff.LoginAsync(reception.Email!, TestData.Password);
+        await staff.LoginAsync(admin.Email!, TestData.Password);
         Assert.Equal(HttpStatusCode.OK, (await staff.PostAsync($"/api/users/{patient.Id}/deactivate", null)).StatusCode);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await p.GetAsync("/api/auth/me")).StatusCode);          // existing session revoked
@@ -240,11 +297,11 @@ public partial class AuthTests(MedoraApiFactory factory)
     }
 
     [Fact]
-    public async Task Receptionist_cannot_deactivate_receptionists_and_patients_cannot_manage_users()
+    public async Task Admin_cannot_deactivate_admins_and_patients_cannot_manage_users()
     {
         await using var data = new TestData(factory);
-        var (r1, _) = await data.CreateAccountAsync(Roles.Receptionist);
-        var (r2, _) = await data.CreateAccountAsync(Roles.Receptionist);
+        var (r1, _) = await data.CreateAccountAsync(Roles.Admin);
+        var (r2, _) = await data.CreateAccountAsync(Roles.Admin);
         var (patient, _) = await data.CreateAccountAsync(Roles.Patient);
         var staff = await factory.CreateApiClientAsync();
         await staff.LoginAsync(r1.Email!, TestData.Password);

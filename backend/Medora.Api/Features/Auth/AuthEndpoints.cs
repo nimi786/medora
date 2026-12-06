@@ -284,7 +284,7 @@ public static class AuthEndpoints
     private static async Task<MeResponse> ToMeAsync(AppUser u, UserManager<AppUser> users)
     {
         var roles = await users.GetRolesAsync(u);
-        var role = roles.Contains(Roles.Receptionist) ? Roles.Receptionist : roles.Contains(Roles.Doctor) ? Roles.Doctor : Roles.Patient;
+        var role = roles.Contains(Roles.Admin) ? Roles.Admin : roles.Contains(Roles.Doctor) ? Roles.Doctor : Roles.Patient;
         return new MeResponse(u.Id, u.Email!, u.FirstName, u.LastName, role);
     }
 }

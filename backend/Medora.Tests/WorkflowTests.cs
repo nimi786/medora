@@ -43,17 +43,17 @@ public class WorkflowTests(MedoraApiFactory factory)
     private static async Task<JsonElement> Json(HttpResponseMessage r) => JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement;
 
     [Fact]
-    public async Task Complete_patient_reception_doctor_workflow()
+    public async Task Complete_patient_admin_doctor_workflow()
     {
         await using var data = new TestData(factory);
         var (patientUser, _) = await data.CreateAccountAsync(Roles.Patient);
         var (otherPatientUser, _) = await data.CreateAccountAsync(Roles.Patient);
-        var (receptionUser, _) = await data.CreateAccountAsync(Roles.Receptionist);
+        var (adminUser, _) = await data.CreateAccountAsync(Roles.Admin);
         var (doctorUser, doctorId) = await data.CreateAccountAsync(Roles.Doctor, withAllDaySessions: true);
 
         var patient = await SignedIn(factory, patientUser);
         var other = await SignedIn(factory, otherPatientUser);
-        var reception = await SignedIn(factory, receptionUser);
+        var admin = await SignedIn(factory, adminUser);
         var doctor = await SignedIn(factory, doctorUser);
 
         // 2. Patient finds the doctor and books an available slot today.
@@ -76,14 +76,14 @@ public class WorkflowTests(MedoraApiFactory factory)
         // 8. The other patient cannot see this appointment.
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/appointments/{id}")).StatusCode);
 
-        // 4. Receptionist sees it, records a cash payment (once), and checks the patient in.
-        var todayList = await reception.GetFromJsonAsync<JsonElement>($"/api/appointments?date={start:yyyy-MM-dd}&doctorId={doctorId}");
+        // 4. Admin sees it, records a cash payment (once), and checks the patient in.
+        var todayList = await admin.GetFromJsonAsync<JsonElement>($"/api/appointments?date={start:yyyy-MM-dd}&doctorId={doctorId}");
         Assert.Contains(todayList.EnumerateArray(), a => a.GetProperty("id").GetInt32() == id);
-        var pay = await reception.PostAsync($"/api/appointments/{id}/payments/cash", null);
+        var pay = await admin.PostAsync($"/api/appointments/{id}/payments/cash", null);
         Assert.Equal("Paid", (await Json(pay)).GetProperty("paymentStatus").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, (await reception.PostAsync($"/api/appointments/{id}/payments/cash", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/appointments/{id}/payments/cash", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await patient.PostAsJsonAsync($"/api/appointments/{id}/payments/simulated", new { outcome = "success" })).StatusCode);
-        var checkIn = await reception.PostAsync($"/api/appointments/{id}/check-in", null);
+        var checkIn = await admin.PostAsync($"/api/appointments/{id}/check-in", null);
         Assert.Equal("CheckedIn", (await Json(checkIn)).GetProperty("status").GetString());
 
         // 5. Doctor sees it, cannot complete without notes, records notes, completes.
@@ -98,8 +98,8 @@ public class WorkflowTests(MedoraApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, notes.StatusCode);
         Assert.Equal("Completed", (await Json(await doctor.PostAsync($"/api/appointments/{id}/complete", null))).GetProperty("status").GetString());
 
-        // 8. Receptionists can never read medical notes; the patient can read their own.
-        Assert.Equal(HttpStatusCode.Forbidden, (await reception.GetAsync($"/api/appointments/{id}/medical-record")).StatusCode);
+        // 8. Admins can never read medical notes; the patient can read their own.
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync($"/api/appointments/{id}/medical-record")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/appointments/{id}/medical-record")).StatusCode);
         var own = await patient.GetFromJsonAsync<JsonElement>($"/api/appointments/{id}/medical-record");
         Assert.Equal("Tension-type headache (fictional)", own.GetProperty("diagnosis").GetString());
@@ -117,11 +117,11 @@ public class WorkflowTests(MedoraApiFactory factory)
         Assert.Contains("Consultation completed", titles);
 
         // 7. Authorized staff see reports; patients cannot.
-        var report = await reception.GetFromJsonAsync<JsonElement>($"/api/reports/summary?from={start:yyyy-MM-dd}&to={start:yyyy-MM-dd}");
+        var report = await admin.GetFromJsonAsync<JsonElement>($"/api/reports/summary?from={start:yyyy-MM-dd}&to={start:yyyy-MM-dd}");
         Assert.True(report.GetProperty("total").GetInt32() >= 1);
         Assert.True(report.GetProperty("payments").GetProperty("collected").GetDecimal() >= 2000m);
         var doctorReport = await doctor.GetFromJsonAsync<JsonElement>($"/api/reports/summary?from={start:yyyy-MM-dd}&to={start:yyyy-MM-dd}");
-        Assert.Equal(JsonValueKind.Null, doctorReport.GetProperty("payments").ValueKind); // payments are receptionist-only
+        Assert.Equal(JsonValueKind.Null, doctorReport.GetProperty("payments").ValueKind); // payments are Admin-only
         Assert.Equal(HttpStatusCode.Forbidden, (await patient.GetAsync("/api/reports/summary")).StatusCode);
 
         // Medical record reads/writes were audited.
@@ -134,10 +134,10 @@ public class WorkflowTests(MedoraApiFactory factory)
     {
         await using var data = new TestData(factory);
         var (patientUser, _) = await data.CreateAccountAsync(Roles.Patient);
-        var (receptionUser, _) = await data.CreateAccountAsync(Roles.Receptionist);
+        var (adminUser, _) = await data.CreateAccountAsync(Roles.Admin);
         var (_, doctorId) = await data.CreateAccountAsync(Roles.Doctor, withAllDaySessions: true);
         var patient = await SignedIn(factory, patientUser);
-        var reception = await SignedIn(factory, receptionUser);
+        var admin = await SignedIn(factory, adminUser);
 
         // A slot two days ahead can be rescheduled and cancelled online.
         var first = await FreeSlot(patient, doctorId, dayOffset: 2);
@@ -155,36 +155,36 @@ public class WorkflowTests(MedoraApiFactory factory)
         Assert.Equal("Cancelled", cancelled.GetProperty("status").GetString());
         Assert.Equal("Refunded", cancelled.GetProperty("paymentStatus").GetString());
 
-        // Within the 2-hour cut-off the patient must contact the clinic; reception can still cancel.
+        // Within the 2-hour cut-off the patient must contact the clinic; admin can still cancel.
         var soon = await FreeSlot(patient, doctorId, minutesFromNow: 20);
         if ((soon - DateTimeOffset.UtcNow).TotalHours < 2)
         {
             var soonId = (await Json(await patient.PostAsJsonAsync("/api/appointments", new { doctorId, startAt = soon }))).GetProperty("id").GetInt32();
             Assert.Equal(HttpStatusCode.Conflict, (await patient.PostAsJsonAsync($"/api/appointments/{soonId}/cancel", new { })).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await reception.PostAsJsonAsync($"/api/appointments/{soonId}/cancel", new { reason = "Doctor unavailable" })).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/api/appointments/{soonId}/cancel", new { reason = "Doctor unavailable" })).StatusCode);
         }
     }
 
     [Fact]
-    public async Task Receptionist_books_for_a_walk_in_patient_and_role_boundaries_hold()
+    public async Task Admin_books_for_a_walk_in_patient_and_role_boundaries_hold()
     {
         await using var data = new TestData(factory);
-        var (receptionUser, _) = await data.CreateAccountAsync(Roles.Receptionist);
+        var (adminUser, _) = await data.CreateAccountAsync(Roles.Admin);
         var (patientUser, unrelatedPatientId) = await data.CreateAccountAsync(Roles.Patient);
         var (doctorUser, doctorId) = await data.CreateAccountAsync(Roles.Doctor, withAllDaySessions: true);
         var (_, otherDoctorId) = await data.CreateAccountAsync(Roles.Doctor);
-        var reception = await SignedIn(factory, receptionUser);
+        var admin = await SignedIn(factory, adminUser);
         var patient = await SignedIn(factory, patientUser);
         var doctor = await SignedIn(factory, doctorUser);
 
         var email = TestData.NewEmail("walkin"); data.TrackEmail(email);
-        var created = await reception.PostAsJsonAsync("/api/patients", new { firstName = "Walk", lastName = "In", email, phone = "+94771112223", nic = "199012345678" });
+        var created = await admin.PostAsJsonAsync("/api/patients", new { firstName = "Walk", lastName = "In", email, phone = "+94771112223", nic = "199012345678" });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var walkInId = (await Json(created)).GetProperty("id").GetInt32();
-        var start = await FreeSlot(reception, doctorId, dayOffset: 1);
-        var booked = await reception.PostAsJsonAsync("/api/appointments", new { doctorId, startAt = start, patientId = walkInId });
+        var start = await FreeSlot(admin, doctorId, dayOffset: 1);
+        var booked = await admin.PostAsJsonAsync("/api/appointments", new { doctorId, startAt = start, patientId = walkInId });
         Assert.Equal(HttpStatusCode.Created, booked.StatusCode);
-        Assert.Equal("Reception", (await Json(booked)).GetProperty("channel").GetString());
+        Assert.Equal("Reception", (await Json(booked)).GetProperty("channel").GetString()); // stored channel value kept after the Admin rename (D15)
 
         // NIC is encrypted at rest.
         await using (var db = factory.CreateDbContext())

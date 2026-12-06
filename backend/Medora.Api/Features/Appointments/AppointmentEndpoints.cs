@@ -17,7 +17,7 @@ public class BookRequest
     [Range(1, int.MaxValue)] public int DoctorId { get; set; }
     public DateTimeOffset StartAt { get; set; }
     [MaxLength(500)] public string? Reason { get; set; }
-    /// <summary>Receptionist only: the patient being booked for. Ignored for patients.</summary>
+    /// <summary>Admin only: the patient being booked for. Ignored for patients.</summary>
     public int? PatientId { get; set; }
 }
 public class CancelRequest { [MaxLength(500)] public string? Reason { get; set; } }
@@ -49,15 +49,15 @@ public static class AppointmentEndpoints
         var g = api.MapGroup("/appointments").WithTags("Appointments");
         g.MapGet("", List);
         g.MapGet("/{id:int}", Get);
-        g.MapPost("", Book).RequireAuthorization(p => p.RequireRole(Roles.Patient, Roles.Receptionist));
-        g.MapPost("/{id:int}/cancel", Cancel).RequireAuthorization(p => p.RequireRole(Roles.Patient, Roles.Receptionist));
-        g.MapPost("/{id:int}/reschedule", Reschedule).RequireAuthorization(p => p.RequireRole(Roles.Patient, Roles.Receptionist));
-        g.MapPost("/{id:int}/check-in", CheckIn).RequireAuthorization(Policies.Receptionist);
+        g.MapPost("", Book).RequireAuthorization(p => p.RequireRole(Roles.Patient, Roles.Admin));
+        g.MapPost("/{id:int}/cancel", Cancel).RequireAuthorization(p => p.RequireRole(Roles.Patient, Roles.Admin));
+        g.MapPost("/{id:int}/reschedule", Reschedule).RequireAuthorization(p => p.RequireRole(Roles.Patient, Roles.Admin));
+        g.MapPost("/{id:int}/check-in", CheckIn).RequireAuthorization(Policies.Admin);
         g.MapPost("/{id:int}/no-show", NoShow).RequireAuthorization(Policies.Staff);
         g.MapPost("/{id:int}/complete", Complete).RequireAuthorization(Policies.Doctor);
-        g.MapPost("/{id:int}/reminders", SendReminder).RequireAuthorization(Policies.Receptionist);
+        g.MapPost("/{id:int}/reminders", SendReminder).RequireAuthorization(Policies.Admin);
         g.MapPost("/{id:int}/payments/simulated", PaySimulated).RequireAuthorization(Policies.Patient);
-        g.MapPost("/{id:int}/payments/cash", PayCash).RequireAuthorization(Policies.Receptionist);
+        g.MapPost("/{id:int}/payments/cash", PayCash).RequireAuthorization(Policies.Admin);
         g.MapGet("/{id:int}/medical-record", GetRecord).RequireAuthorization(p => p.RequireRole(Roles.Patient, Roles.Doctor));
         g.MapPut("/{id:int}/medical-record", SaveRecord).RequireAuthorization(Policies.Doctor);
 
@@ -78,7 +78,7 @@ public static class AppointmentEndpoints
         var uid = user.UserId();
         return user.Role() switch
         {
-            Roles.Receptionist => q,
+            Roles.Admin => q,
             Roles.Doctor => q.Where(a => a.Doctor.UserId == uid),
             _ => q.Where(a => a.Patient.UserId == uid),
         };
@@ -123,11 +123,11 @@ public static class AppointmentEndpoints
         NotificationService notify, IEmailSender email, IOptions<ClinicOptions> clinic)
     {
         if (ApiResults.Validate(req) is { } invalid) return invalid;
-        var isReception = user.Role() == Roles.Receptionist;
-        Patient? patient = isReception
+        var isAdmin = user.Role() == Roles.Admin;
+        Patient? patient = isAdmin
             ? await db.Patients.Include(p => p.User).FirstOrDefaultAsync(p => p.Id == req.PatientId)
             : await db.Patients.Include(p => p.User).FirstOrDefaultAsync(p => p.UserId == user.UserId());
-        if (patient is null) return isReception ? ApiResults.Validation("patientId", "Select a patient.") : ApiResults.Forbidden();
+        if (patient is null) return isAdmin ? ApiResults.Validation("patientId", "Select a patient.") : ApiResults.Forbidden();
         if (!patient.User.IsActive) return ApiResults.BadRequest("This patient account is deactivated.");
 
         var doctor = await db.Doctors.Include(d => d.User).Include(d => d.Specialization).FirstOrDefaultAsync(d => d.Id == req.DoctorId);
@@ -141,7 +141,7 @@ public static class AppointmentEndpoints
         var appt = new Appointment
         {
             Reference = NewReference(), PatientId = patient.Id, DoctorId = doctor.Id, StartAt = slot.StartAt, EndAt = slot.EndAt,
-            Reason = req.Reason?.Trim(), Channel = isReception ? BookingChannel.Reception : BookingChannel.Online,
+            Reason = req.Reason?.Trim(), Channel = isAdmin ? BookingChannel.Reception : BookingChannel.Online,
             BookedByUserId = user.UserId(), Status = AppointmentStatus.Confirmed,
         };
         appt.OccupyTimeBlocks();
@@ -205,7 +205,7 @@ public static class AppointmentEndpoints
         var a = await WithDetails(db).Include(x => x.TimeBlocks).VisibleTo(user).FirstOrDefaultAsync(x => x.Id == id);
         if (a is null) return ApiResults.NotFound("Appointment not found.");
         if (a.Status != AppointmentStatus.Confirmed) return ApiResults.Conflict("Only confirmed appointments can be cancelled.");
-        var byClinic = user.Role() == Roles.Receptionist;
+        var byClinic = user.Role() == Roles.Admin;
         if (!byClinic && !PatientMayChange(a, slots.Now, clinic.Value))
             return ApiResults.Conflict($"Appointments can only be cancelled online up to {clinic.Value.PatientChangeCutoffHours} hours before the start time. Please contact the clinic.");
 
@@ -324,7 +324,7 @@ public static class AppointmentEndpoints
                 extensions: new Dictionary<string, object?> { ["transactionReference"] = payment.TransactionReference });
     }
 
-    // ---------- medical records (doctor write; patient read own; receptionist never) ----------
+    // ---------- medical records (doctor write; patient read own; Admin never) ----------
 
     private static async Task<IResult> GetRecord(int id, ClaimsPrincipal user, MedoraDbContext db, AuditService audit)
     {

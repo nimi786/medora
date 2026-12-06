@@ -2,15 +2,19 @@ using Microsoft.AspNetCore.Identity;
 
 namespace Medora.Api.Domain;
 
-/// <summary>The three documented roles. There is deliberately no administrator role (decision D6).</summary>
+/// <summary>
+/// The three roles (decisions D6 and D15). "Admin" is the former Receptionist role, renamed in place (same role ID,
+/// same permissions). It is NOT a superuser: it never reads medical notes and cannot manage other Admin accounts.
+/// </summary>
 public static class Roles
 {
     public const string Patient = "Patient";
     public const string Doctor = "Doctor";
-    public const string Receptionist = "Receptionist";
+    public const string Admin = "Admin";
 }
 
 public enum AppointmentStatus { Confirmed, CheckedIn, Completed, Cancelled, NoShow }
+/// <summary>How an appointment was booked. "Reception" (booked at the clinic desk by an Admin) is a stored value and is kept unchanged (decision D15).</summary>
 public enum BookingChannel { Online, Reception }
 public enum PaymentStatus { Pending, Succeeded, Failed, Cancelled, Refunded }
 public enum PaymentMethod { SimulatedCard, Cash }
@@ -163,7 +167,7 @@ public class Payment
     public Guid? RecordedByUserId { get; set; }
 }
 
-/// <summary>Clinical record for one appointment. Text fields are encrypted; receptionists never receive them.</summary>
+/// <summary>Clinical record for one appointment. Text fields are encrypted; Admins never receive them.</summary>
 public class MedicalRecord
 {
     public int Id { get; set; }

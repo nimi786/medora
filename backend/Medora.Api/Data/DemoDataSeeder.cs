@@ -28,8 +28,14 @@ public class DemoDataSeeder(MedoraDbContext db, UserManager<AppUser> users, ILog
 
     public async Task SeedAsync(string password, bool includeAppointments, CancellationToken ct = default)
     {
-        // Receptionist (accounts are seeded — decision D6)
-        await EnsureUserAsync($"reception@{Domain}", "Dilani", "Jayasinghe", "+94770000001", Roles.Receptionist, password);
+        // Fail safe: if the RenameReceptionistRoleToAdmin migration has not been applied yet, stop with a clear message
+        // instead of creating or assigning anything (the role is renamed by the migration, never created here).
+        if (!await db.Roles.AnyAsync(r => r.NormalizedName == "ADMIN", ct))
+            throw new InvalidOperationException("The Admin role does not exist yet. Apply the database migrations first " +
+                "(dotnet tool run dotnet-ef database update --project backend/Medora.Api), then start the API again.");
+
+        // Clinic Admin (formerly Receptionist; accounts are seeded — decisions D6, D15). The email is kept unchanged.
+        await EnsureUserAsync($"reception@{Domain}", "Dilani", "Jayasinghe", "+94770000001", Roles.Admin, password);
 
         var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(5.5)).DateTime);
         var doctors = new List<Doctor>();
@@ -68,7 +74,7 @@ public class DemoDataSeeder(MedoraDbContext db, UserManager<AppUser> users, ILog
     {
         var kasun = doctors[0];
         if (await db.Appointments.AnyAsync(a => a.DoctorId == kasun.Id, ct)) return;
-        var receptionId = (await users.FindByEmailAsync($"reception@{Domain}"))!.Id;
+        var adminId = (await users.FindByEmailAsync($"reception@{Domain}"))!.Id;
 
         // Next working days relative to today (Sunday has no sessions).
         DateOnly NextWorkday(DateOnly d) { do d = d.AddDays(1); while (d.DayOfWeek == DayOfWeek.Sunday); return d; }
@@ -79,11 +85,11 @@ public class DemoDataSeeder(MedoraDbContext db, UserManager<AppUser> users, ILog
         var next1 = NextWorkday(today);
         var next2 = NextWorkday(next1);
 
-        var completed = Make(kasun, nimal, At(past, 10, 0), AppointmentStatus.Completed, receptionId, "Fever and sore throat");
-        completed.Payments.Add(new Payment { Amount = kasun.ConsultationFee, Method = PaymentMethod.Cash, Status = PaymentStatus.Succeeded, TransactionReference = "CASH-DEMO-0001", PaidAtUtc = DateTime.UtcNow.AddDays(-1), RecordedByUserId = receptionId });
-        Make(kasun, nimal, At(next1, 10, 30), AppointmentStatus.Confirmed, receptionId, "Follow-up review");
-        Make(doctors[1], nimal, At(next2, 11, 0), AppointmentStatus.Confirmed, receptionId, "Chest discomfort on exercise");
-        Make(doctors[2], amaya, At(next1, 9, 0), AppointmentStatus.Confirmed, receptionId, "Skin rash");
+        var completed = Make(kasun, nimal, At(past, 10, 0), AppointmentStatus.Completed, adminId, "Fever and sore throat");
+        completed.Payments.Add(new Payment { Amount = kasun.ConsultationFee, Method = PaymentMethod.Cash, Status = PaymentStatus.Succeeded, TransactionReference = "CASH-DEMO-0001", PaidAtUtc = DateTime.UtcNow.AddDays(-1), RecordedByUserId = adminId });
+        Make(kasun, nimal, At(next1, 10, 30), AppointmentStatus.Confirmed, adminId, "Follow-up review");
+        Make(doctors[1], nimal, At(next2, 11, 0), AppointmentStatus.Confirmed, adminId, "Chest discomfort on exercise");
+        Make(doctors[2], amaya, At(next1, 9, 0), AppointmentStatus.Confirmed, adminId, "Skin rash");
         await db.SaveChangesAsync(ct);
 
         db.MedicalRecords.Add(new MedicalRecord
