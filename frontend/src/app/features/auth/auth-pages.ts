@@ -207,8 +207,8 @@ export class ForgotPassword {
   styleUrl: './login/login.scss',
   template: `
     <m-auth-layout>
-      <h2 class="title">{{ invitation ? 'Set your password' : 'Reset Password' }}</h2>
-      <p class="m-muted sub">{{ invitation ? 'Welcome to Medora. Choose a password to activate your doctor account.' : 'Choose a new password for your account.' }}</p>
+      <h2 class="title">{{ invitation ? 'Activate your doctor account' : 'Reset Password' }}</h2>
+      <p class="m-muted sub">{{ invitation ? 'Welcome to Medora. Set and confirm your password once to activate your account. You will then sign in with it.' : 'Choose a new password for your account.' }}</p>
       @if (success(); as msg) {
         <nz-alert class="notice" nzType="success" [nzMessage]="msg" nzShowIcon />
         <a nz-button nzType="primary" nzBlock routerLink="/login" [queryParams]="{ email: email || null }">Go to Sign In</a>
@@ -217,12 +217,12 @@ export class ForgotPassword {
       } @else {
         @if (error(); as msg) { <nz-alert class="notice" nzType="error" [nzMessage]="msg" nzShowIcon /> }
         <form nz-form nzLayout="vertical" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-          <nz-form-item><label class="m-label" for="pw">New Password *</label>
+          <nz-form-item><label class="m-label" for="pw">{{ invitation ? 'Password' : 'New Password' }} *</label>
             <nz-form-control [nzErrorTip]="hint"><input nz-input id="pw" type="password" formControlName="password" autocomplete="new-password" /></nz-form-control>
             <div class="hint">{{ hint }}</div></nz-form-item>
           <nz-form-item><label class="m-label" for="pw2">Confirm Password *</label>
             <nz-form-control nzErrorTip="Passwords do not match."><input nz-input id="pw2" type="password" formControlName="confirm" autocomplete="new-password" /></nz-form-control></nz-form-item>
-          <button nz-button nzType="primary" nzBlock type="submit" [nzLoading]="busy()">{{ invitation ? 'Set password' : 'Reset password' }}</button>
+          <button nz-button nzType="primary" nzBlock type="submit" [nzLoading]="busy()">{{ invitation ? 'Activate account' : 'Reset password' }}</button>
         </form>
       }
       <p class="signup"><a routerLink="/login">Back to sign in</a></p>

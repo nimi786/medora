@@ -15,7 +15,7 @@ export const routes: Routes = [
   { path: 'verify-email', title: 'Verify email · Medora', loadComponent: () => auth().then((m) => m.VerifyEmail) },
   { path: 'forgot-password', title: 'Forgot password · Medora', loadComponent: () => auth().then((m) => m.ForgotPassword) },
   { path: 'reset-password', title: 'Reset password · Medora', loadComponent: () => auth().then((m) => m.SetPassword), data: { mode: 'reset' } },
-  { path: 'accept-invitation', title: 'Set your password · Medora', loadComponent: () => auth().then((m) => m.SetPassword), data: { mode: 'invitation' } },
+  { path: 'accept-invitation', title: 'Activate your account · Medora', loadComponent: () => auth().then((m) => m.SetPassword), data: { mode: 'invitation' } },
   { path: 'dev/mailbox', title: 'Development mailbox · Medora', loadComponent: () => auth().then((m) => m.DevMailbox) },
   // Backward-compatible redirects for the former Receptionist URLs (decision D15). Query parameters are kept,
   // and the Admin area's own guards still apply after the redirect.

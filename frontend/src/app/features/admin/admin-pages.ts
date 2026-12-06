@@ -253,8 +253,8 @@ export class AdminPatients implements OnInit {
           <label>Phone<input nz-input formControlName="phone" /></label>
           <label class="wide">Biography<textarea nz-input formControlName="bio" maxlength="1000"></textarea></label>
           @if (error()) { <p class="m-error wide">{{ error() }}</p> }
-          <div class="wide"><button nz-button nzType="primary" nzBlock>Save</button></div>
-          @if (!editing()) { <p class="m-muted wide">The doctor receives a single-use invitation link (simulated email) to set their own password. The Admin never sees or sets doctors' passwords.</p> }
+          <div class="wide"><button nz-button nzType="primary" nzBlock>{{ editing() ? 'Save' : 'Create account and send invitation' }}</button></div>
+          @if (!editing()) { <p class="m-muted wide">No password is needed here. The doctor receives a single-use invitation link (simulated email), activates the account and sets their own password once. The Admin never sees or sets doctors' passwords.</p> }
         </form>
       </ng-container>
     </nz-modal>`,
@@ -277,14 +277,21 @@ export class AdminDoctors implements OnInit {
   private async load(): Promise<void> { this.items.set(await firstValueFrom(this.http.get<DoctorSummary[]>('/api/doctors', { params: { includeInactive: true } }))); }
   protected openForm(d: DoctorSummary | null): void {
     this.editing.set(d); this.error.set(null);
+    // The email is the invitation address, so it is required (and valid) only when creating an account.
+    this.form.controls.email.setValidators(d ? [] : [Validators.required, Validators.email]);
     const [first, ...rest] = (d?.name.replace(/^Dr\.\s*/, '') ?? '').split(' ');
     this.form.reset({ firstName: first ?? '', lastName: rest.join(' '), email: '', phone: '', specializationId: d?.specializationId ?? 1,
       qualifications: d?.qualifications ?? '', yearsExperience: d?.yearsExperience ?? 0, consultationFee: d?.consultationFee ?? 2500, room: d?.room ?? '', bio: d?.bio ?? '' });
     this.formOpen.set(true);
   }
   protected async save(): Promise<void> {
+    if (this.form.invalid) {
+      this.error.set(this.form.controls.email.invalid ? 'Enter a valid email address for the invitation.' : 'Please fill in all required fields.');
+      return;
+    }
     const v = this.form.getRawValue();
-    const body = { ...v, phone: v.phone || null, room: v.room || null, bio: v.bio || null, email: this.editing() ? null : v.email };
+    // Profile data only — the request has no password field (the doctor sets it when accepting the invitation).
+    const body = { ...v, phone: v.phone || null, room: v.room || null, bio: v.bio || null, email: this.editing() ? null : v.email.trim() };
     try {
       if (this.editing()) await firstValueFrom(this.http.put(`/api/doctors/${this.editing()!.id}`, body));
       else { const r = await firstValueFrom(this.http.post<{ message: string }>('/api/doctors/invitations', body)); this.msg.success(r.message); }
