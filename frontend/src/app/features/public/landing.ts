@@ -1,25 +1,31 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, isDevMode } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { AuthService } from '../../core/auth.service';
-import { ClinicFeaturesService } from '../../core/clinic-features';
 import { Icon, MedoraIconName } from '../../shared/ui/icon';
 import { Logo } from '../../shared/ui/logo';
 import { LANDING_SECTIONS, LandingHeader } from './landing-header';
 
 /**
- * Online video consultation (Requirement 4, decision D17) through EXTERNAL Zoom meeting links. Enabled publicly in
- * Phase 6 after the team's real end-to-end Zoom test (5 Dec 2026). The clinic can still switch new online bookings off
- * on the server (Clinic:OnlineConsultationEnabled); the page then says so and offers an in-person visit instead.
+ * Online video consultation (Requirement 4, decision D17). Backend (Phase 4) and frontend (Phase 5) are implemented,
+ * but the public landing page keeps announcing it as "coming soon" until the team has completed a real end-to-end Zoom
+ * test and approved public enablement. Only then set this to true.
  */
-export const ONLINE_CONSULTATION_AVAILABLE = true;
+export const ONLINE_CONSULTATION_AVAILABLE = false;
+
+/**
+ * Controlled local verification of the enabled landing state, WITHOUT enabling it publicly: in a development build
+ * (npm.cmd start) open http://localhost:4200/?preview=online. Production builds ignore the parameter, nothing is stored,
+ * and the page labels the preview clearly.
+ */
+export const ONLINE_PREVIEW_PARAM = 'online';
 
 interface Service { name: string; icon: MedoraIconName; text: string; }
 interface Step { icon: MedoraIconName; title: string; text: string; }
 
 /**
- * Public landing page at "/" (decision D14). Its only API call is the anonymous, read-only GET /api/clinic/features
- * (Phase 6); if it fails the page still works. Every protected route and guard is unchanged. Built only from the existing tokens, logo and icons.
+ * Public landing page at "/" (decision D14). Static content only: it makes no API calls, so it works for anonymous
+ * visitors, and every protected route and guard is unchanged. Built only from the existing tokens, logo and icons.
  */
 @Component({
   selector: 'm-landing',
@@ -31,11 +37,10 @@ interface Step { icon: MedoraIconName; title: string; text: string; }
 export class Landing {
   private readonly auth = inject(AuthService);
 
-  private readonly features = inject(ClinicFeaturesService);
-  /** Shown unless the server reports online booking switched off (unknown = shown; the server still decides). */
-  protected readonly onlineAvailable = computed(() => ONLINE_CONSULTATION_AVAILABLE && this.features.online() !== false);
-
-  constructor() { void this.features.load(); }
+  /** Bound from ?preview=… (development builds only; see ONLINE_PREVIEW_PARAM). */
+  readonly preview = input<string | undefined>();
+  protected readonly previewingOnline = computed(() => !ONLINE_CONSULTATION_AVAILABLE && isDevMode() && this.preview() === ONLINE_PREVIEW_PARAM);
+  protected readonly onlineAvailable = computed(() => ONLINE_CONSULTATION_AVAILABLE || this.previewingOnline());
 
   /** "Book Online Consultation" goes into the authenticated booking flow with the online type preselected. */
   protected readonly onlineLink = computed((): { path: string; query: Record<string, string> } => {

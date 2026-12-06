@@ -7,7 +7,6 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { AuthService } from '../../core/auth.service';
-import { ClinicFeaturesService } from '../../core/clinic-features';
 import { ClinicDatePipe, LkrPipe, addDays, clinicDate, todayIso } from '../../core/format';
 import { problemMessage } from '../../core/http';
 import { Appointment, ConsultationType, DoctorSummary, Patient, Slot } from '../../core/models';
@@ -55,12 +54,6 @@ export class BookAppointment implements OnInit {
   protected readonly consultationType = signal<ConsultationType>('InPerson');
   /** Set when the server refused an online booking because online consultations are switched off. */
   protected readonly onlineUnavailable = signal(false);
-  private readonly features = inject(ClinicFeaturesService);
-  /** The server reported (GET /api/clinic/features) that new online bookings are switched off. */
-  protected readonly onlineOff = computed(() => this.features.online() === false);
-  /** An online booking that the server is known to refuse: Confirm is disabled and the reason is shown. */
-  protected readonly onlineBlocked = computed(() =>
-    !this.isReschedule() && this.consultationType() === 'Online' && (this.onlineOff() || this.onlineUnavailable()));
   protected readonly types: { value: ConsultationType; label: string; icon: MedoraIconName; text: string }[] = [
     { value: 'InPerson', label: 'In-Person Visit', icon: 'user', text: 'Visit the doctor at the clinic.' },
     { value: 'Online', label: 'Online Video Consultation', icon: 'video', text: 'Meet the doctor by video through a Zoom link from the doctor.' },
@@ -82,7 +75,6 @@ export class BookAppointment implements OnInit {
   protected readonly shownType = computed<ConsultationType>(() => this.original()?.consultationType ?? this.consultationType());
 
   async ngOnInit(): Promise<void> {
-    if (!this.reschedule()) void this.features.load();
     if (this.date()) this.selectedDate.set(this.date()!);
     if (this.type()?.toLowerCase() === 'online') this.consultationType.set('Online');
     try {

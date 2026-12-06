@@ -12,7 +12,7 @@ const DOCTOR = { id: 3, name: 'Dr. Test Doctor', initials: 'TD', title: 'General
 const SLOT = { startAt: '2026-12-08T10:00:00+05:30', endAt: '2026-12-08T10:30:00+05:30', available: true };
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 
-async function setup(role: 'Patient' | 'Admin' = 'Patient', inputs: Record<string, string> = {}, serverOnline = true) {
+async function setup(role: 'Patient' | 'Admin' = 'Patient', inputs: Record<string, string> = {}) {
   await TestBed.configureTestingModule({
     imports: [BookAppointment],
     providers: [provideRouter([]), provideNzI18n(en_US), provideHttpClient(), provideHttpClientTesting()],
@@ -23,7 +23,6 @@ async function setup(role: 'Patient' | 'Admin' = 'Patient', inputs: Record<strin
   f.componentRef.setInput('doctorId', '3');
   for (const [k, v] of Object.entries(inputs)) f.componentRef.setInput(k, v);
   f.detectChanges();
-  http.expectOne('/api/clinic/features').flush({ onlineConsultation: serverOnline, onlineJoinOpensMinutesBefore: 15, onlineJoinClosesMinutesAfterEnd: 30 });
   http.expectOne('/api/doctors/3').flush(DOCTOR);
   await tick();
   if (role === 'Admin') { http.expectOne((r) => r.url === '/api/patients').flush([{ id: 8, firstName: 'Test', lastName: 'Patient', email: 'patient@example.test' }]); await tick(); }
@@ -88,21 +87,6 @@ describe('BookAppointment — consultation type', () => {
     expect(typeButton(el, 'Online').getAttribute('aria-pressed')).toBe('true'); // choice kept, not switched to in-person
     expect(el.textContent).not.toContain('Appointment confirmed');
     http.verify(); // no second (in-person) booking request was sent
-  });
-
-  it('follows the server switch: online off is explained up front and Confirm is disabled; in-person still books', async () => {
-    const { f, el, http } = await setup('Patient', { type: 'online' }, false);
-    expect(typeButton(el, 'Online').getAttribute('aria-pressed')).toBe('true'); // the patient's choice is kept
-    expect(el.querySelector('[data-test=online-off]')?.textContent).toContain('not available at the moment');
-    (el.querySelector('button.slot') as HTMLButtonElement).click(); f.detectChanges();
-    const confirmBtn = () => Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Confirm Appointment'))!;
-    expect(confirmBtn().disabled).toBe(true);
-    http.verify(); // nothing was sent
-
-    typeButton(el, 'InPerson').click(); f.detectChanges();
-    expect(confirmBtn().disabled).toBe(false);
-    confirmBtn().click();
-    expect(http.expectOne('/api/appointments').request.body.consultationType).toBe('InPerson');
   });
 
   it('preselects online when opened with ?type=online', async () => {

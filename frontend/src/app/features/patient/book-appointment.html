@@ -83,9 +83,6 @@
             @if (onlineUnavailable()) {
               <p class="m-error note" role="alert" data-test="online-unavailable">Online consultations are not available at the moment, so no
                 appointment was booked. Choose In-Person Visit to book a visit at the clinic, or try again later.</p>
-            } @else if (onlineOff()) {
-              <p class="m-error note" role="alert" data-test="online-off">Online consultations are not available at the moment.
-                Choose In-Person Visit to book a visit at the clinic, or try again later.</p>
             } @else {
               <p class="m-muted note">The doctor hosts the consultation in their own Zoom account and adds the meeting link before the
                 appointment. You join from My Appointments shortly before the start time. Medora does not host or record the video.</p>
@@ -151,7 +148,7 @@
         @if (original(); as o) { <dt class="m-muted">Current time</dt><dd>{{ o.startAt | clinic: 'd MMM · hh:mm a' }}</dd> }
       </dl>
       @if (error(); as e) { <p class="m-error" role="alert">{{ e }}</p> }
-      <button nz-button nzType="primary" nzBlock [nzLoading]="busy()" [disabled]="!selected() || onlineBlocked()" (click)="confirm()">
+      <button nz-button nzType="primary" nzBlock [nzLoading]="busy()" [disabled]="!selected()" (click)="confirm()">
         {{ isReschedule() ? 'Confirm New Time' : 'Confirm Appointment' }}</button>
       <button nz-button nzBlock class="m-btn-secondary" (click)="cancel()">Cancel</button>
     </aside>

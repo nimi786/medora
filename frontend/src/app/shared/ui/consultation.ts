@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { NzButtonModule } from 'ng-zorro-antd/button';
@@ -134,18 +134,7 @@ export class JoinOnline {
   /** Only confirmed consultations inside or before their window get a Join action; the server still decides. */
   protected readonly open = computed(() => this.state() === 'waiting' || this.state() === 'ready');
   protected readonly busy = signal(false);
-  /**
-   * What the error was about: the appointment, its status, time, link availability and join state. A join error is
-   * only shown while this context is unchanged. Phase 6 fix: a "no link" error from an earlier attempt stayed on screen
-   * after the doctor added the link ("Link added" + "Meeting link ready" + "Add the Zoom meeting link… first").
-   * A genuine server error is still shown until something it was about changes, or the next attempt.
-   */
-  private readonly context = computed(() => {
-    const a = this.appointment();
-    return [a.id, a.status, a.startAt, a.hasMeetingLink, this.state()].join('|');
-  });
-  /** Reset to null whenever the context changes (linkedSignal), so an old error never returns. */
-  protected readonly error = linkedSignal<string, string | null>({ source: this.context, computation: () => null });
+  protected readonly error = signal<string | null>(null);
   /** The join response, including the URL. Memory only; cleared as soon as the dialog closes. */
   protected readonly info = signal<JoinInfo | null>(null);
 
@@ -217,17 +206,15 @@ export class MeetingLinkManager implements OnInit {
   protected readonly fieldId = `meeting-link-${Math.random().toString(36).slice(2, 8)}`;
   protected readonly info = signal<MeetingLinkInfo | null>(null);
   protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
   protected readonly editable = computed(() => this.appointment().status === 'Confirmed');
-  /** As in JoinOnline: an error is shown only while the appointment it was about is unchanged (Phase 6). */
-  private readonly context = computed(() => `${this.appointment().id}|${this.appointment().status}`);
-  protected readonly error = linkedSignal<string, string | null>({ source: this.context, computation: () => null });
   protected url = '';
 
   async ngOnInit(): Promise<void> {
     try {
       const i = await firstValueFrom(this.http.get<MeetingLinkInfo>(this.endpoint()));
       this.info.set(i); this.url = this.isDoctor ? i.url ?? '' : '';
-    } catch (e) { this.fail(e); }
+    } catch (e) { this.error.set(problemMessage(e)); }
   }
 
   protected async save(): Promise<void> {
@@ -237,7 +224,7 @@ export class MeetingLinkManager implements OnInit {
       this.info.set(i); this.url = this.isDoctor ? i.url ?? '' : '';
       this.changed.emit(true);
       this.msg.success('Meeting link saved. The patient has been notified (the link itself is not sent in notifications).');
-    } catch (e) { this.fail(e); }
+    } catch (e) { this.error.set(problemMessage(e)); }
     finally { this.busy.set(false); }
   }
 
@@ -249,10 +236,8 @@ export class MeetingLinkManager implements OnInit {
       this.url = '';
       this.changed.emit(false);
       this.msg.success('Meeting link removed.');
-    } catch (e) { this.fail(e); }
+    } catch (e) { this.error.set(problemMessage(e)); }
   }
-
-  private fail(e: unknown): void { this.error.set(problemMessage(e)); }
 
   private endpoint(): string { return `/api/appointments/${this.appointment().id}/meeting-link`; }
 }

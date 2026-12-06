@@ -120,46 +120,6 @@ describe('JoinOnline', () => {
     expect(el.querySelector('[role=alert]')?.textContent).toContain('Add the Zoom meeting link');
   });
 
-  // Phase 6 regression: the doctor's page showed "Meeting link ready" together with an old "Add the Zoom meeting link…
-  // first" error from a Join attempt made before the link was added.
-  it('clears an old no-link error once the link is added, and when it is removed again', async () => {
-    const before = onlineNow({ hasMeetingLink: false });
-    const { f, el, http } = await render(before, 'Doctor');
-    joinButton(el)!.click();
-    http.expectOne('/api/appointments/5/join').flush({ title: 'x', code: 'no_link', opensAt: iso(-10), closesAt: iso(65) }, { status: 409, statusText: 'Conflict' });
-    await tick(); f.detectChanges();
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('Add the Zoom meeting link');
-
-    f.componentRef.setInput('appointment', { ...before, hasMeetingLink: true }); f.detectChanges();
-    expect(el.textContent).toContain('Meeting link ready');
-    expect(el.querySelector('[role=alert]')).toBeNull();
-    expect(el.textContent).not.toContain('Add the Zoom meeting link');
-
-    f.componentRef.setInput('appointment', { ...before, hasMeetingLink: false }); f.detectChanges();
-    expect(el.querySelector('[role=alert]')).toBeNull(); // an old error does not come back either
-    http.verify();
-  });
-
-  it('clears an old join error when the appointment status or time changes', async () => {
-    const a = onlineNow({ hasMeetingLink: true, joinOpensAt: iso(30), joinClosesAt: iso(90) });
-    const { f, el, http } = await render(a);
-    joinButton(el)!.click();
-    http.expectOne('/api/appointments/5/join').flush({ title: 'x', code: 'join_not_open', opensAt: iso(30), closesAt: iso(90) }, { status: 409, statusText: 'Conflict' });
-    await tick(); f.detectChanges();
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('too early');
-    f.componentRef.setInput('appointment', { ...a, startAt: iso(120) }); f.detectChanges(); // rescheduled
-    expect(el.querySelector('[role=alert]')).toBeNull();
-  });
-
-  it('keeps a genuine server error visible while nothing has changed', async () => {
-    const { f, el, http } = await render(onlineNow());
-    joinButton(el)!.click();
-    http.expectOne('/api/appointments/5/join').flush({ title: 'This consultation is no longer open for joining.' }, { status: 409, statusText: 'Conflict' });
-    await tick(); f.detectChanges();
-    f.detectChanges();
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('no longer open for joining');
-  });
-
   it('offers no join action for cancelled, completed, no-show or expired consultations', async () => {
     for (const a of [onlineNow({ status: 'Cancelled' }), onlineNow({ status: 'Completed' }), onlineNow({ status: 'NoShow' }),
       onlineNow({ joinOpensAt: iso(-120), joinClosesAt: iso(-5) })]) {
@@ -231,32 +191,6 @@ describe('MeetingLinkManager', () => {
     expect(el.textContent).toContain('No link yet');
     expect(changes).toEqual([true, false]);
     http.verify();
-  });
-
-  it('clears an old save error after a successful save and when the appointment status changes', async () => {
-    const a = onlineNow({ hasMeetingLink: false });
-    const { f, el, http } = await render('Doctor', a);
-    http.expectOne('/api/appointments/5/meeting-link').flush({ appointmentId: 5, hasLink: false, host: null, updatedAt: null, url: null });
-    await tick(); f.detectChanges(); await f.whenStable(); f.detectChanges();
-    const input = el.querySelector('input') as HTMLInputElement;
-    input.value = 'https://example.com/x'; input.dispatchEvent(new Event('input')); f.detectChanges();
-    button(el, 'Save link')!.click();
-    http.expectOne('/api/appointments/5/meeting-link').flush({ title: 'Only Zoom meeting links are allowed.' }, { status: 400, statusText: 'Bad Request' });
-    await tick(); f.detectChanges();
-    expect(el.querySelector('[role=alert]')?.textContent).toContain('Only Zoom meeting links');
-
-    input.value = TEST_MEETING_URL; input.dispatchEvent(new Event('input')); f.detectChanges();
-    button(el, 'Save link')!.click();
-    http.expectOne('/api/appointments/5/meeting-link').flush({ appointmentId: 5, hasLink: true, host: 'zoom.us', updatedAt: iso(0), url: TEST_MEETING_URL });
-    await tick(); f.detectChanges();
-    expect(el.querySelector('[role=alert]')).toBeNull();
-
-    (f.componentInstance as unknown as { remove(): Promise<void> }).remove();
-    http.expectOne('/api/appointments/5/meeting-link').flush({ title: 'Something went wrong.' }, { status: 500, statusText: 'Server Error' });
-    await tick(); f.detectChanges();
-    expect(el.querySelector('[role=alert]')).not.toBeNull(); // genuine error shown
-    f.componentRef.setInput('appointment', { ...a, status: 'Completed' }); f.detectChanges();
-    expect(el.querySelector('[role=alert]')).toBeNull(); // no longer relevant once completed
   });
 
   it('does not offer link editing once the appointment is no longer confirmed', async () => {

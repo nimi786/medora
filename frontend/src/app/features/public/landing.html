@@ -84,10 +84,13 @@
         <div class="grow">
           <h2 id="online-title" class="title">Online Video Consultation</h2>
           @if (onlineAvailable()) {
+            @if (previewingOnline()) { <p><span class="m-tag warn" data-test="online-preview">Local preview only · not public</span></p> }
             <p>Can't come to the clinic? Book an online video consultation and meet your doctor from home. Your doctor hosts
               the meeting in Zoom and adds the link to your appointment; you join from My Appointments shortly before the start time.</p>
           } @else {
-            <p data-test="online-off">Online consultations are not available at the moment. Please book an in-person visit.</p>
+            <p><span class="m-tag info">Coming soon</span></p>
+            <p>We are preparing online consultations for patients who cannot visit the clinic in person.
+              Online booking is not available yet. Until then, please book an in-person visit.</p>
           }
         </div>
         @if (onlineAvailable()) {
