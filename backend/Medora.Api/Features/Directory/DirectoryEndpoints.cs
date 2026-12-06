@@ -24,6 +24,7 @@ public record LeaveDto(int Id, DateTimeOffset StartAt, DateTimeOffset EndAt, str
 public record PatientDto(int Id, Guid UserId, string FirstName, string LastName, string Email, string? Phone, DateOnly? DateOfBirth,
     string? Gender, string? Address, string? EmergencyContact, string? Nic, bool IsActive, bool EmailConfirmed);
 
+/// <summary>Doctor profile data for create (invitation) and edit. Deliberately has NO password field: the Admin never sets a doctor's password.</summary>
 public class DoctorUpsertRequest
 {
     [Required, MaxLength(100)] public string FirstName { get; set; } = "";
@@ -225,27 +226,39 @@ public static class DirectoryEndpoints
         return Results.NoContent();
     }
 
-    /// <summary>Admin creates a doctor account WITHOUT a password and sends a single-use invitation link.</summary>
+    /// <summary>
+    /// Admin creates a doctor account WITHOUT any password (none is accepted in the request, no temporary password is
+    /// generated) and sends a single-use invitation link. The doctor sets their own password once when accepting it;
+    /// until then the account has no password and an unconfirmed email, so it cannot sign in or request a reset.
+    /// </summary>
     private static async Task<IResult> InviteDoctor(DoctorUpsertRequest req, UserManager<AppUser> users, MedoraDbContext db,
         IEmailSender email, IOptions<MedoraAuthOptions> opt)
     {
         if (ApiResults.Validate(req) is { } invalid) return invalid;
         if (string.IsNullOrWhiteSpace(req.Email)) return ApiResults.Validation("email", "Email is required.");
         if (!await db.Specializations.AnyAsync(s => s.Id == req.SpecializationId)) return ApiResults.Validation("specializationId", "Unknown specialization.");
-        if (await users.FindByEmailAsync(req.Email.Trim()) is not null) return ApiResults.Conflict("An account with this email already exists.");
+        var address = req.Email.Trim();
+        // Duplicate protection: checked here for a friendly message, and enforced by Identity (RequireUniqueEmail) and
+        // the unique user-name index.
+        if (await users.FindByEmailAsync(address) is not null) return ApiResults.Conflict("An account with this email already exists.");
 
         await using var tx = await db.Database.BeginTransactionAsync();
-        var user = new AppUser { UserName = req.Email.Trim(), Email = req.Email.Trim(), FirstName = req.FirstName.Trim(), LastName = req.LastName.Trim(), PhoneNumber = req.Phone };
-        var created = await users.CreateAsync(user); // no password until the invitation is accepted
-        if (!created.Succeeded) return ApiResults.Identity(created);
-        await users.AddToRoleAsync(user, Roles.Doctor);
+        var user = new AppUser { UserName = address, Email = address, FirstName = req.FirstName.Trim(), LastName = req.LastName.Trim(), PhoneNumber = req.Phone };
+        var created = await users.CreateAsync(user); // Identity's supported way to create an account with no password
+        if (!created.Succeeded) return ApiResults.Identity(created);   // transaction not committed → rolled back
+        var role = await users.AddToRoleAsync(user, Roles.Doctor);
+        if (!role.Succeeded) return ApiResults.Identity(role);         // never leave a doctor account without its role
         var doctor = new Doctor { UserId = user.Id };
         Apply(doctor, req);
         db.Doctors.Add(doctor);
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         await SendInvitationAsync(user, users, email, opt.Value);
-        return Results.Created($"/api/doctors/{doctor.Id}", new { id = doctor.Id, message = "Doctor created. An invitation email has been sent (simulated)." });
+        return Results.Created($"/api/doctors/{doctor.Id}", new
+        {
+            id = doctor.Id,
+            message = $"Doctor account created. An invitation has been sent to {address} (simulated email). The doctor sets their own password when activating the account.",
+        });
     }
 
     private static async Task<IResult> ResendInvitation(int id, UserManager<AppUser> users, MedoraDbContext db, IEmailSender email, IOptions<MedoraAuthOptions> opt)

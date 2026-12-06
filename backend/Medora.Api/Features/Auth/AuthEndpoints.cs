@@ -243,22 +243,34 @@ public static class AuthEndpoints
         return Results.Ok(new { message = "Your password has been changed." });
     }
 
-    // ---------- Doctor invitation (first-time password setup) ----------
+    // ---------- Doctor invitation (activation + the ONLY time the doctor's password is set) ----------
 
+    /// <summary>
+    /// The doctor account was created by an Admin WITHOUT a password. This single step verifies the invitation token,
+    /// confirms the email address (the link proves ownership) and sets the doctor's own password, in one database save.
+    /// </summary>
     private static async Task<IResult> AcceptInvitation(AcceptInvitationRequest req, UserManager<AppUser> users)
     {
         if (ApiResults.Validate(req) is { } invalid) return invalid;
         var bad = ApiResults.BadRequest("This invitation link is invalid, has expired or has already been used.");
         var user = Guid.TryParse(req.UserId, out var id) ? await users.FindByIdAsync(id.ToString()) : null;
         if (user is null || !user.IsActive || DecodeToken(req.Token) is not { } token) return bad;
-        if (await users.HasPasswordAsync(user)) return bad;
+        if (!await users.IsInRoleAsync(user, Roles.Doctor)) return bad;   // invitations exist only for doctor accounts
+        if (await users.HasPasswordAsync(user)) return bad;               // already activated → the link is used up
         if (!await users.VerifyUserTokenAsync(user, TokenProviderNames.Invitation, TokenProviderNames.InvitationPurpose, token)) return bad;
 
-        var result = await users.AddPasswordAsync(user, req.Password); // also rotates the security stamp → token single-use
-        if (!result.Succeeded) return ApiResults.Identity(result);
-        user.EmailConfirmed = true; // the invitation link proves ownership of the email address
-        await users.UpdateAsync(user);
-        return Results.Ok(new { message = "Your password has been set. You can now sign in." });
+        // Set EmailConfirmed BEFORE AddPasswordAsync, so both are saved together by Identity's single update.
+        // (Previously two separate saves: if the second had failed, the doctor would have had a password but an
+        // unconfirmed email — unable to sign in, re-use the invitation or reset the password.)
+        var wasConfirmed = user.EmailConfirmed;
+        user.EmailConfirmed = true;
+        var result = await users.AddPasswordAsync(user, req.Password); // hashes the password and rotates the security stamp → token single-use
+        if (!result.Succeeded)
+        {
+            user.EmailConfirmed = wasConfirmed; // nothing was saved (e.g. the password broke the policy); keep the in-memory state honest
+            return ApiResults.Identity(result);
+        }
+        return Results.Ok(new { message = "Your account is active and your password has been set. You can now sign in." });
     }
 
     // ---------- helpers ----------

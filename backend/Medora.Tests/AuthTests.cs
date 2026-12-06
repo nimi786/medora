@@ -3,9 +3,14 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Medora.Api.Domain;
+using Medora.Api.Features.Auth;
 using Medora.Api.Infrastructure.Messaging;
+using Medora.Api.Infrastructure.Security;
 using Medora.Tests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -272,6 +277,224 @@ public partial class AuthTests(MedoraApiFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, (await doctorClient.LoginAsync(email, "Doctor-Pass-123")).StatusCode);
         var me = await doctorClient.GetFromJsonAsync<JsonElement>("/api/auth/me");
+        Assert.Equal("Doctor", me.GetProperty("role").GetString());
+    }
+
+    // ---- Phase 3: single-password doctor invitation workflow -------------------------------------------------
+
+    private static object DoctorInvite(string email) => new
+    {
+        firstName = "Nadeesha", lastName = "Test", email, specializationId = 2, qualifications = "MBBS", yearsExperience = 4, consultationFee = 3000
+    };
+
+    private static async Task<HttpClient> SignedInAsync(WebApplicationFactory<Program> f, AppUser user)
+    {
+        var client = await MedoraApiFactory.CreateApiClientAsync(f);
+        Assert.Equal(HttpStatusCode.OK, (await client.LoginAsync(user.Email!, TestData.Password)).StatusCode);
+        return client;
+    }
+
+    [Fact]
+    public async Task Admin_creates_doctor_without_any_password_and_a_password_sent_by_the_client_is_ignored()
+    {
+        await using var data = new TestData(factory);
+        var (admin, _) = await data.CreateAccountAsync(Roles.Admin);
+        var staff = await SignedInAsync(factory, admin);
+
+        var email = TestData.NewEmail("nopass"); data.TrackEmail(email);
+        // A client that still sends a password (old form, crafted request) must not be able to set one.
+        var invite = await staff.PostAsJsonAsync("/api/doctors/invitations", new
+        {
+            firstName = "Nadeesha", lastName = "Test", email, specializationId = 2, qualifications = "MBBS", yearsExperience = 4,
+            consultationFee = 3000, password = "Admin-Chosen-123", confirmPassword = "Admin-Chosen-123"
+        });
+        Assert.Equal(HttpStatusCode.Created, invite.StatusCode);
+        var body = await invite.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains("invitation has been sent", body.GetProperty("message").GetString());
+
+        await using (var db = factory.CreateDbContext())
+        {
+            var user = await db.Users.SingleAsync(u => u.Email == email);
+            Assert.Null(user.PasswordHash);          // no password exists until the doctor activates the account
+            Assert.False(user.EmailConfirmed);
+            Assert.True(user.IsActive);
+            Assert.True(await db.Doctors.AnyAsync(d => d.UserId == user.Id));
+        }
+
+        var doctor = await factory.CreateApiClientAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await doctor.LoginAsync(email, "Admin-Chosen-123")).StatusCode);
+        Assert.Contains(Mailbox.Latest(10, email), m => m.Body.Contains("/accept-invitation"));
+    }
+
+    [Fact]
+    public async Task Duplicate_doctor_invitations_are_rejected_for_any_existing_account()
+    {
+        await using var data = new TestData(factory);
+        var (admin, _) = await data.CreateAccountAsync(Roles.Admin);
+        var (existingDoctor, _) = await data.CreateAccountAsync(Roles.Doctor);
+        var (existingPatient, _) = await data.CreateAccountAsync(Roles.Patient);
+        var staff = await SignedInAsync(factory, admin);
+
+        var email = TestData.NewEmail("dup"); data.TrackEmail(email);
+        Assert.Equal(HttpStatusCode.Created, (await staff.PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(email))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await staff.PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(email))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await staff.PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(" " + email.ToUpperInvariant() + " "))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await staff.PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(existingDoctor.Email!))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await staff.PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(existingPatient.Email!))).StatusCode);
+
+        await using var db = factory.CreateDbContext();
+        Assert.Equal(1, await db.Users.CountAsync(u => u.NormalizedEmail == email.ToUpperInvariant()));
+    }
+
+    [Fact]
+    public async Task Only_admins_can_create_doctor_accounts()
+    {
+        await using var data = new TestData(factory);
+        var (patient, _) = await data.CreateAccountAsync(Roles.Patient);
+        var (doctor, _) = await data.CreateAccountAsync(Roles.Doctor);
+        var email = TestData.NewEmail("forbidden"); data.TrackEmail(email);
+
+        var anonymous = await factory.CreateApiClientAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(email))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await SignedInAsync(factory, patient)).PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(email))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await SignedInAsync(factory, doctor)).PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(email))).StatusCode);
+
+        await using var db = factory.CreateDbContext();
+        Assert.False(await db.Users.AnyAsync(u => u.NormalizedEmail == email.ToUpperInvariant()));
+    }
+
+    [Fact]
+    public async Task Tampered_invitation_token_is_rejected_and_the_account_stays_unactivated()
+    {
+        await using var data = new TestData(factory);
+        var (admin, _) = await data.CreateAccountAsync(Roles.Admin);
+        var staff = await SignedInAsync(factory, admin);
+        var email = TestData.NewEmail("tamperinv"); data.TrackEmail(email);
+        Assert.Equal(HttpStatusCode.Created, (await staff.PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(email))).StatusCode);
+
+        var (userId, token) = LinkFrom(email, "/accept-invitation");
+        var client = await factory.CreateApiClientAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/auth/accept-invitation", new { userId, token = token[..^4] + "AAAA", password = "Doctor-Pass-123" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/auth/accept-invitation", new { userId = Guid.NewGuid(), token, password = "Doctor-Pass-123" })).StatusCode);
+
+        await using var db = factory.CreateDbContext();
+        var user = await db.Users.SingleAsync(u => u.Email == email);
+        Assert.Null(user.PasswordHash);
+        Assert.False(user.EmailConfirmed);
+    }
+
+    [Fact]
+    public async Task Expired_invitation_token_is_rejected()
+    {
+        // The configured minimum is 1 hour, so the test shortens only this test host's invitation lifetime.
+        using var shortLived = factory.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+            s.PostConfigure<InvitationTokenOptions>(o => o.TokenLifespan = TimeSpan.FromSeconds(1))));
+        await using var data = new TestData(factory);
+        var (admin, _) = await data.CreateAccountAsync(Roles.Admin);
+        var staff = await SignedInAsync(shortLived, admin);
+        var email = TestData.NewEmail("expinv"); data.TrackEmail(email);
+        Assert.Equal(HttpStatusCode.Created, (await staff.PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(email))).StatusCode);
+
+        var body = shortLived.Services.GetRequiredService<DevMailbox>().Latest(5, email).First(m => m.Body.Contains("/accept-invitation")).Body;
+        var m = Regex.Match(body, @"userId=([^&]+)&token=([A-Za-z0-9_\-]+)");
+        Assert.True(m.Success);
+        await Task.Delay(TimeSpan.FromSeconds(2.5));
+
+        var client = await MedoraApiFactory.CreateApiClientAsync(shortLived);
+        var r = await client.PostAsJsonAsync("/api/auth/accept-invitation", new { userId = m.Groups[1].Value, token = m.Groups[2].Value, password = "Doctor-Pass-123" });
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.LoginAsync(email, "Doctor-Pass-123")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Resent_invitation_activates_a_pending_doctor_and_is_refused_once_a_password_exists()
+    {
+        await using var data = new TestData(factory);
+        var (admin, _) = await data.CreateAccountAsync(Roles.Admin);
+        var staff = await SignedInAsync(factory, admin);
+        var email = TestData.NewEmail("resendinv"); data.TrackEmail(email);
+        var invite = await staff.PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(email));
+        var doctorId = (await invite.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+
+        Assert.Equal(HttpStatusCode.OK, (await staff.PostAsync($"/api/doctors/{doctorId}/invitations/resend", null)).StatusCode);
+        var (userId, token) = LinkFrom(email, "/accept-invitation"); // the newest email
+        var client = await factory.CreateApiClientAsync();
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/accept-invitation", new { userId, token, password = "Doctor-Pass-123" })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await staff.PostAsync($"/api/doctors/{doctorId}/invitations/resend", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.LoginAsync(email, "Doctor-Pass-123")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Existing_doctors_keep_signing_in_and_cannot_have_their_password_replaced_by_an_invitation()
+    {
+        await using var data = new TestData(factory);
+        var (admin, _) = await data.CreateAccountAsync(Roles.Admin);
+        var (doctor, doctorId) = await data.CreateAccountAsync(Roles.Doctor);
+
+        var client = await SignedInAsync(factory, doctor);
+        var me = await client.GetFromJsonAsync<JsonElement>("/api/auth/me");
+        Assert.Equal("Doctor", me.GetProperty("role").GetString());
+
+        // Even a genuine invitation token cannot overwrite an existing password.
+        string token;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+            var fresh = await users.FindByIdAsync(doctor.Id.ToString());
+            token = AuthEndpoints.EncodeToken(await users.GenerateUserTokenAsync(fresh!, TokenProviderNames.Invitation, TokenProviderNames.InvitationPurpose));
+        }
+        var anonymous = await factory.CreateApiClientAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, (await anonymous.PostAsJsonAsync("/api/auth/accept-invitation", new { userId = doctor.Id, token, password = "Hijack-Pass-999" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await (await SignedInAsync(factory, admin)).PostAsync($"/api/doctors/{doctorId}/invitations/resend", null)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await (await factory.CreateApiClientAsync()).LoginAsync(doctor.Email!, "Hijack-Pass-999")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await (await factory.CreateApiClientAsync()).LoginAsync(doctor.Email!, TestData.Password)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Invitation_tokens_only_work_for_doctor_accounts()
+    {
+        await using var data = new TestData(factory);
+        using var scope = factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        // A password-less, non-doctor account: only the role check can stop an invitation token here.
+        var email = TestData.NewEmail("notdoctor"); data.TrackEmail(email);
+        var user = new AppUser { UserName = email, Email = email, FirstName = "Not", LastName = "Doctor" };
+        Assert.True((await users.CreateAsync(user)).Succeeded);
+        Assert.True((await users.AddToRoleAsync(user, Roles.Patient)).Succeeded);
+        var token = AuthEndpoints.EncodeToken(await users.GenerateUserTokenAsync(user, TokenProviderNames.Invitation, TokenProviderNames.InvitationPurpose));
+
+        var client = await factory.CreateApiClientAsync();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/auth/accept-invitation", new { userId = user.Id, token, password = "Patient-Pass-123" })).StatusCode);
+        await using var db = factory.CreateDbContext();
+        Assert.Null((await db.Users.SingleAsync(u => u.Id == user.Id)).PasswordHash);
+    }
+
+    [Fact]
+    public async Task Activated_doctor_can_use_forgot_and_reset_password()
+    {
+        await using var data = new TestData(factory);
+        var (admin, _) = await data.CreateAccountAsync(Roles.Admin);
+        var staff = await SignedInAsync(factory, admin);
+        var email = TestData.NewEmail("resetdoc"); data.TrackEmail(email);
+        Assert.Equal(HttpStatusCode.Created, (await staff.PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(email))).StatusCode);
+
+        var client = await factory.CreateApiClientAsync();
+        // Before activation the email is unconfirmed, so no reset email is sent (same 202 response, no enumeration).
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/auth/forgot-password", new { email })).StatusCode);
+        Assert.DoesNotContain(Mailbox.Latest(10, email), m => m.Body.Contains("/reset-password"));
+
+        var (userId, invitationToken) = LinkFrom(email, "/accept-invitation");
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/accept-invitation", new { userId, token = invitationToken, password = "Doctor-Pass-123" })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/auth/forgot-password", new { email })).StatusCode);
+        var (_, resetToken) = LinkFrom(email, "/reset-password");
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/reset-password", new { email, token = resetToken, newPassword = "Doctor-New-456" })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.LoginAsync(email, "Doctor-Pass-123")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.LoginAsync(email, "Doctor-New-456")).StatusCode);
+        var me = await client.GetFromJsonAsync<JsonElement>("/api/auth/me");
         Assert.Equal("Doctor", me.GetProperty("role").GetString());
     }
 
