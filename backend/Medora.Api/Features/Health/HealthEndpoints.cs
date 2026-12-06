@@ -8,6 +8,9 @@ namespace Medora.Api.Features.Health;
 public record DatabaseHealth(bool CanConnect, string? Name, int? CompatibilityLevel, string? ServerVersion, int PendingMigrations);
 public record HealthResponse(string Status, string Service, DateTimeOffset ClinicTime, string TimeZone, DatabaseHealth Database);
 
+/// <summary>Public, read-only feature switches the frontend needs before sign-in (no personal data, no secrets).</summary>
+public record ClinicFeatures(bool OnlineConsultation, int OnlineJoinOpensMinutesBefore, int OnlineJoinClosesMinutesAfterEnd);
+
 public static class HealthEndpoints
 {
     public static void MapHealthEndpoints(this RouteGroupBuilder api)
@@ -39,6 +42,16 @@ public static class HealthEndpoints
             }
         })
         .WithName("GetHealth")
+        .AllowAnonymous();
+
+        // Anonymous, read-only (Phase 6). Lets the landing page and booking page follow Clinic:OnlineConsultationEnabled
+        // instead of guessing. The booking endpoint still enforces the switch on the server (409 online_unavailable).
+        api.MapGet("/clinic/features", (IOptions<ClinicOptions> clinic) =>
+        {
+            var o = clinic.Value;
+            return Results.Ok(new ClinicFeatures(o.OnlineConsultationEnabled, o.OnlineJoinOpensMinutesBefore, o.OnlineJoinClosesMinutesAfterEnd));
+        })
+        .WithName("GetClinicFeatures")
         .AllowAnonymous();
     }
 

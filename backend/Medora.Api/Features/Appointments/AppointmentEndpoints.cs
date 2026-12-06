@@ -139,7 +139,9 @@ public static class AppointmentEndpoints
         if (doctor is null || !doctor.IsActive || !doctor.User.IsActive) return ApiResults.Validation("doctorId", "This doctor is not available for booking.");
         var type = req.ConsultationType == nameof(ConsultationType.Online) ? ConsultationType.Online : ConsultationType.InPerson;
         if (type == ConsultationType.Online && !clinic.Value.OnlineConsultationEnabled)
-            return ApiResults.Conflict("Online consultations are not available at the moment. Please book an in-person visit.");
+            // The code lets the frontend explain this case instead of treating it like a taken slot (Phase 5).
+            return Results.Problem(statusCode: 409, title: "Online consultations are not available at the moment. Please book an in-person visit.",
+                extensions: new Dictionary<string, object?> { ["code"] = "online_unavailable" });
 
         // Serializable transaction + unique time-block indexes = no double booking, even under concurrency.
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
@@ -204,7 +206,10 @@ public static class AppointmentEndpoints
         a.StatusHistory.Add(new AppointmentStatusChange { FromStatus = a.Status, ToStatus = a.Status, ChangedByUserId = user.UserId(), Note = $"Rescheduled from {ClinicTime.Format(old)}" });
         var msg = $"Appointment {a.Reference} has been moved from {ClinicTime.Format(old)} to {ClinicTime.Format(a.StartAt)}.";
         notify.Add(a.Patient.UserId, "AppointmentRescheduled", "Appointment rescheduled", msg, a.Id);
-        notify.Add(a.Doctor.UserId, "AppointmentRescheduled", "Appointment rescheduled", msg, a.Id);
+        // Phase 6: an online consultation keeps its meeting link, so the doctor is reminded to move the Zoom meeting too
+        // (whoever rescheduled it). The link itself is never part of a notification.
+        notify.Add(a.Doctor.UserId, "AppointmentRescheduled", "Appointment rescheduled", msg + (a.ConsultationType == ConsultationType.Online
+            ? " This is an online consultation: please change the meeting time in Zoom, or replace the meeting link if the invitation changed." : ""), a.Id);
         try { await db.SaveChangesAsync(); await tx.CommitAsync(); }
         catch (DbUpdateException ex) when (IsSlotConflict(ex)) { return ApiResults.Conflict("That time slot is no longer available."); }
         await email.SendAsync(new EmailMessage(a.Patient.User.Email!, $"Appointment rescheduled – {a.Reference}", msg, AppointmentId: a.Id));

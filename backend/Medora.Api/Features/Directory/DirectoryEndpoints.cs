@@ -266,8 +266,12 @@ public static class DirectoryEndpoints
         var doc = await db.Doctors.Include(x => x.User).FirstOrDefaultAsync(x => x.Id == id);
         if (doc is null) return ApiResults.NotFound("Doctor not found.");
         if (await users.HasPasswordAsync(doc.User)) return ApiResults.Conflict("This doctor has already set a password.");
+        // Phase 6: invitation tokens are bound to the security stamp, so rotating it first makes every earlier invitation
+        // link invalid; only the newest link works. The account has no password yet, so no session is affected.
+        var stamp = await users.UpdateSecurityStampAsync(doc.User);
+        if (!stamp.Succeeded) return ApiResults.Identity(stamp);
         await SendInvitationAsync(doc.User, users, email, opt.Value);
-        return Results.Ok(new { message = "Invitation sent again (simulated email)." });
+        return Results.Ok(new { message = "Invitation sent again (simulated email). Earlier invitation links no longer work." });
     }
 
     private static async Task SendInvitationAsync(AppUser user, UserManager<AppUser> users, IEmailSender email, MedoraAuthOptions opt)

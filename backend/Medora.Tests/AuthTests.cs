@@ -415,10 +415,14 @@ public partial class AuthTests(MedoraApiFactory factory)
         var email = TestData.NewEmail("resendinv"); data.TrackEmail(email);
         var invite = await staff.PostAsJsonAsync("/api/doctors/invitations", DoctorInvite(email));
         var doctorId = (await invite.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
+        var (_, firstToken) = LinkFrom(email, "/accept-invitation");
 
         Assert.Equal(HttpStatusCode.OK, (await staff.PostAsync($"/api/doctors/{doctorId}/invitations/resend", null)).StatusCode);
         var (userId, token) = LinkFrom(email, "/accept-invitation"); // the newest email
+        Assert.NotEqual(firstToken, token);
         var client = await factory.CreateApiClientAsync();
+        // Phase 6: resending cancels the earlier link; only the newest one activates the account.
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/auth/accept-invitation", new { userId, token = firstToken, password = "Doctor-Pass-123" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/accept-invitation", new { userId, token, password = "Doctor-Pass-123" })).StatusCode);
 
         Assert.Equal(HttpStatusCode.Conflict, (await staff.PostAsync($"/api/doctors/{doctorId}/invitations/resend", null)).StatusCode);

@@ -118,8 +118,22 @@ public class OnlineConsultationTests(MedoraApiFactory factory)
         var (_, doctorId) = await data.CreateAccountAsync(Roles.Doctor, withAllDaySessions: true);
         var client = await SignedIn(off, patient);
         var start = await FreeSlot(client, doctorId);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/appointments", new { doctorId, startAt = start, consultationType = "Online" })).StatusCode);
+        var refused = await client.PostAsJsonAsync("/api/appointments", new { doctorId, startAt = start, consultationType = "Online" });
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("online_unavailable", (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/appointments", new { doctorId, startAt = start })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Public_clinic_features_report_the_online_switch_without_sign_in()
+    {
+        var on = await factory.CreateClient().GetFromJsonAsync<JsonElement>("/api/clinic/features");
+        Assert.True(on.GetProperty("onlineConsultation").GetBoolean());
+        Assert.Equal(15, on.GetProperty("onlineJoinOpensMinutesBefore").GetInt32());
+
+        using var off = factory.WithWebHostBuilder(b => b.UseSetting("Clinic:OnlineConsultationEnabled", "false"));
+        var offBody = await off.CreateClient().GetFromJsonAsync<JsonElement>("/api/clinic/features");
+        Assert.False(offBody.GetProperty("onlineConsultation").GetBoolean());
     }
 
     [Theory]
@@ -310,6 +324,40 @@ public class OnlineConsultationTests(MedoraApiFactory factory)
         await using var db = factory.CreateDbContext();
         Assert.False(await db.AppointmentMeetingLinks.AnyAsync(x => x.AppointmentId == id));
         Assert.Null((await db.Appointments.SingleAsync(a => a.Id == id)).MeetingLinkUpdatedAtUtc);
+
+        // Phase 6: nothing can be read back or re-added after cancellation.
+        var doctor = await SignedIn(factory, doctorUser);
+        var info = await doctor.GetFromJsonAsync<JsonElement>($"/api/appointments/{id}/meeting-link");
+        Assert.False(info.GetProperty("hasLink").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, info.GetProperty("url").ValueKind);
+        Assert.Equal(HttpStatusCode.Conflict, (await doctor.PutAsJsonAsync($"/api/appointments/{id}/meeting-link", new { url = Link })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Rescheduling_an_online_consultation_keeps_the_link_and_asks_the_doctor_to_move_the_zoom_meeting()
+    {
+        await using var data = new TestData(factory);
+        var (patientUser, _) = await data.CreateAccountAsync(Roles.Patient);
+        var (doctorUser, doctorId) = await data.CreateAccountAsync(Roles.Doctor, withAllDaySessions: true);
+        var (adminUser, _) = await data.CreateAccountAsync(Roles.Admin);
+        var patient = await SignedIn(factory, patientUser);
+        var start = await FreeSlot(patient, doctorId, 60);
+        var id = (await Json(await patient.PostAsJsonAsync("/api/appointments", new { doctorId, startAt = start, consultationType = "Online" }))).GetProperty("id").GetInt32();
+        var doctor = await SignedIn(factory, doctorUser);
+        Assert.Equal(HttpStatusCode.OK, (await doctor.PutAsJsonAsync($"/api/appointments/{id}/meeting-link", new { url = Link })).StatusCode);
+
+        var admin = await SignedIn(factory, adminUser);
+        var later = await FreeSlot(admin, doctorId, 180);
+        var moved = await admin.PostAsJsonAsync($"/api/appointments/{id}/reschedule", new { startAt = later });
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        var dto = await Json(moved);
+        Assert.True(dto.GetProperty("hasMeetingLink").GetBoolean());
+        Assert.Equal(later.AddMinutes(-15), dto.GetProperty("joinOpensAt").GetDateTimeOffset());
+
+        await using var db = factory.CreateDbContext();
+        var doctorNote = await db.Notifications.Where(n => n.AppointmentId == id && n.Type == "AppointmentRescheduled" && n.UserId == doctorUser.Id).SingleAsync();
+        Assert.Contains("change the meeting time in Zoom", doctorNote.Message);
+        Assert.DoesNotContain(MeetingNumber, doctorNote.Message);
     }
 
     [Fact]
