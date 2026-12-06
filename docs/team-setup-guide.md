@@ -85,9 +85,8 @@ member decides for their own PC:
 
 ## 3. Get the code
 
-The team repository is **private**: https://github.com/savithdev/medora. Before cloning:
-1. The owner (`savithdev`) invites you under **Settings → Collaborators**.
-2. Accept the email invitation, or go to https://github.com/savithdev/medora/invitations while signed in to GitHub.
+The official team repository is **public**: https://github.com/nimi786/medora (branch `main`). Anyone can clone it;
+to push, the owner (`nimi786`) must add you under **Settings → Collaborators** and you accept the invitation.
 
 Then set your own Git identity (once per PC; use **your** name and **your** GitHub email):
 ```powershell
@@ -106,7 +105,7 @@ New-Item -ItemType Directory -Force "$HOME\Development" | Out-Null
 cd "$HOME\Development"
 ```
 ```powershell
-git clone https://github.com/savithdev/medora.git Medora
+git clone https://github.com/nimi786/medora.git Medora
 ```
 ```powershell
 cd Medora
