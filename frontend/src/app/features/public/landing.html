@@ -1,0 +1,149 @@
+<m-landing-header />
+
+<main>
+  <!-- Hero -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap hero-in">
+      <div class="hero-text">
+        <p class="tagline">Be Healthy, Be Happy</p>
+        <h1 id="hero-title">Smart Clinic<br />Appointment System</h1>
+        <p class="lead">Book your visit to Ganesa Meds in a few clicks. Find the right doctor, choose a time that suits you
+          and keep track of every appointment in one place.</p>
+        <div class="m-actions">
+          <a nz-button nzType="primary" [routerLink]="bookLink()">Book an Appointment</a>
+          @if (signedIn()) {
+            <a nz-button class="m-btn-secondary" [routerLink]="dashboardLink()">Go to Dashboard</a>
+          } @else {
+            <a nz-button class="m-btn-secondary" routerLink="/login">Sign In</a>
+          }
+        </div>
+        <ul class="ticks">
+          @for (h of highlights; track h) { <li><m-icon name="check" [size]="18" />{{ h }}</li> }
+        </ul>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <svg viewBox="0 0 160 120" width="320" height="240">
+          <rect x="40" y="20" width="100" height="90" rx="12" fill="#fff" stroke="#BFDBFE" stroke-width="2"></rect>
+          <path d="M40 48h100" stroke="#BFDBFE" stroke-width="2"></path>
+          <rect x="58" y="62" width="20" height="16" rx="3" fill="#2563EB"></rect>
+          <rect x="90" y="62" width="20" height="16" rx="3" fill="#BFDBFE"></rect>
+          <rect x="58" y="86" width="20" height="14" rx="3" fill="#BFDBFE"></rect>
+          <circle cx="34" cy="34" r="16" fill="#14B8A6"></circle>
+          <path d="M34 27v14M27 34h14" stroke="#fff" stroke-width="3" stroke-linecap="round"></path>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- Healthcare services -->
+  <section id="services" class="block" aria-labelledby="services-title">
+    <div class="wrap">
+      <h2 id="services-title" class="title">Our Healthcare Services</h2>
+      <p class="sub">Experienced specialists across the clinic's main departments.</p>
+      <div class="cards">
+        @for (s of services; track s.name) {
+          <article class="m-card card">
+            <span class="ic"><m-icon [name]="s.icon" [size]="24" /></span>
+            <h3>{{ s.name }}</h3>
+            <p>{{ s.text }}</p>
+          </article>
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Appointment booking call to action -->
+  <section id="booking" class="block alt" aria-labelledby="booking-title">
+    <div class="wrap">
+      <h2 id="booking-title" class="title">Book an Appointment in Three Steps</h2>
+      <p class="sub">No phone queues. Your booking is confirmed straight away.</p>
+      <ol class="cards steps">
+        @for (s of steps; track s.title; let i = $index) {
+          <li class="m-card card">
+            <span class="ic"><m-icon [name]="s.icon" [size]="24" /></span>
+            <h3><span class="num">{{ i + 1 }}.</span> {{ s.title }}</h3>
+            <p>{{ s.text }}</p>
+          </li>
+        }
+      </ol>
+      <div class="m-card cta">
+        <div>
+          <h3>Ready to see a doctor?</h3>
+          <p>{{ signedIn() ? 'Continue to your account to book.' : 'Create a free patient account to book your first appointment.' }}</p>
+        </div>
+        <a nz-button nzType="primary" [routerLink]="bookLink()">Book an Appointment</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Online consultation call to action -->
+  <section id="online" class="block" aria-labelledby="online-title">
+    <div class="wrap">
+      <div class="m-card cta online">
+        <span class="ic big"><m-icon name="video" [size]="28" /></span>
+        <div class="grow">
+          <h2 id="online-title" class="title">Online Video Consultation</h2>
+          @if (onlineAvailable()) {
+            @if (previewingOnline()) { <p><span class="m-tag warn" data-test="online-preview">Local preview only · not public</span></p> }
+            <p>Can't come to the clinic? Book an online video consultation and meet your doctor from home. Your doctor hosts
+              the meeting in Zoom and adds the link to your appointment; you join from My Appointments shortly before the start time.</p>
+          } @else {
+            <p><span class="m-tag info">Coming soon</span></p>
+            <p>We are preparing online consultations for patients who cannot visit the clinic in person.
+              Online booking is not available yet. Until then, please book an in-person visit.</p>
+          }
+        </div>
+        @if (onlineAvailable()) {
+          <a nz-button nzType="primary" data-test="book-online" [routerLink]="onlineLink().path" [queryParams]="onlineLink().query">Book Online Consultation</a>
+        } @else {
+          <a nz-button class="m-btn-secondary" [routerLink]="bookLink()">Book an In-Person Visit</a>
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- About -->
+  <section id="about" class="block alt" aria-labelledby="about-title">
+    <div class="wrap about">
+      <div>
+        <h2 id="about-title" class="title">About MEDORA</h2>
+        <p>MEDORA is the smart clinic appointment system of <strong>Ganesa Meds (Pvt) Ltd</strong>. It brings patients,
+          doctors and the clinic team together, so booking a visit is simple and every appointment runs smoothly.</p>
+        <p>Patients book and manage their own appointments. Doctors manage their schedules and consultation notes.
+          The clinic team coordinates bookings, check-ins and payments.</p>
+      </div>
+      <ul class="m-card facts">
+        <li><m-icon name="heart" /><span><strong>Patient first</strong> — clear information and convenient booking.</span></li>
+        <li><m-icon name="user" /><span><strong>Private by design</strong> — medical notes are visible only to you and your doctor.</span></li>
+        <li><m-icon name="bell" /><span><strong>Always informed</strong> — notifications for every change to your booking.</span></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="brand">
+      <m-logo />
+      <p>Smart clinic appointments by Ganesa Meds (Pvt) Ltd.</p>
+    </div>
+    <nav aria-label="Footer">
+      <h3>Explore</h3>
+      @for (s of sections; track s.id) { <a [href]="'#' + s.id">{{ s.label }}</a> }
+    </nav>
+    <nav aria-label="Account">
+      <h3>Account</h3>
+      @if (signedIn()) {
+        <a [routerLink]="dashboardLink()">Go to Dashboard</a>
+      } @else {
+        <a routerLink="/login">Sign In</a>
+        <a routerLink="/register">Register</a>
+        <a routerLink="/forgot-password">Forgot Password</a>
+      }
+    </nav>
+  </div>
+  <div class="wrap legal">
+    <span>© {{ year }} Ganesa Meds (Pvt) Ltd. All rights reserved.</span>
+    <span>University project (OUSL EEY4189). Demonstration system with fictional data; payments, email and SMS are simulated.</span>
+  </div>
+</footer>

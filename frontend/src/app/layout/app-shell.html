@@ -1,0 +1,55 @@
+<ng-template #navTpl>
+  <div class="brand"><m-logo /></div>
+  <nav class="nav" aria-label="Main navigation">
+    @for (item of nav(); track item.link) {
+      <a class="nv" [routerLink]="item.link" routerLinkActive="on" ariaCurrentWhenActive="page" (click)="closeDrawer()">
+        <m-icon [name]="item.icon" />{{ item.label }}
+      </a>
+    }
+  </nav>
+  <button type="button" class="nv logout" (click)="logout()"><m-icon name="logout" />Logout</button>
+</ng-template>
+
+<div class="shell">
+  <aside class="sidebar">
+    <ng-container [ngTemplateOutlet]="navTpl" />
+  </aside>
+
+  <nz-drawer
+    [nzVisible]="drawerOpen()"
+    nzPlacement="left"
+    [nzWidth]="240"
+    [nzClosable]="false"
+    [nzBodyStyle]="{ padding: '16px', display: 'flex', 'flex-direction': 'column', height: '100%' }"
+    (nzOnClose)="closeDrawer()"
+  >
+    <ng-container *nzDrawerContent>
+      <ng-container [ngTemplateOutlet]="navTpl" />
+    </ng-container>
+  </nz-drawer>
+
+  <div class="main-col">
+    <header class="header">
+      <div class="header-left">
+        <button type="button" class="ib menu-btn" aria-label="Open navigation menu" (click)="openDrawer()">
+          <m-icon name="menu" />
+        </button>
+        <div class="heading">{{ heading() }}</div>
+      </div>
+      <div class="header-right">
+        <a class="ib" routerLink="/notifications" [attr.aria-label]="'Notifications, ' + unread() + ' unread'">
+          <m-icon name="bell" />
+          @if (unread() > 0) { <span class="dot" aria-hidden="true"></span> }
+        </a>
+        <div class="m-avatar" style="width:36px;height:36px">{{ initials() }}</div>
+        <div class="who">
+          <div class="who-name">{{ userName() }}</div>
+          <div class="who-role">{{ userRole() }}</div>
+        </div>
+      </div>
+    </header>
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+</div>

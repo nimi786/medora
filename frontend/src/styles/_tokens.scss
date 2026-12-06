@@ -1,0 +1,49 @@
+// Medora design tokens — copied exactly from design-reference/*.dc.html (the visual source of truth).
+// Do not invent new colours. If a new shade is needed, take it from the design files first.
+
+// Brand
+$primary: #2563eb;        // buttons, active steps
+$primary-dark: #1d4ed8;   // hover, links, brand wordmark, active nav text
+$teal: #14b8a6;           // login illustration accent
+$teal-light: #5eead4;     // logo pulse line
+$teal-dark: #0f766e;      // "Be Healthy, Be Happy" tagline
+
+// Surfaces
+$bg: #f8fafc;
+$card: #ffffff;
+$nav-active-bg: #eff6ff;
+$nav-hover-bg: #f1f5f9;
+$avatar-bg: #dbeafe;
+$blue-200: #bfdbfe;
+
+// Text
+$text: #0f172a;
+$text-secondary: #64748b;
+$text-nav: #475569;
+
+// Borders
+$border: #e2e8f0;
+$border-input: #cbd5e1;
+
+// Status tags
+$ok-bg: #dcfce7;    $ok-fg: #166534;
+$info-bg: #dbeafe;  $info-fg: #1e40af;
+$warn-bg: #fef3c7;  $warn-fg: #92400e;
+$danger: #b91c1c;   $danger-border: #fca5a5; $danger-bg: #fef2f2;
+$dot: #dc2626;
+
+// Shape & spacing
+$radius-control: 8px;
+$radius-tile: 10px;
+$radius-card: 12px;
+$shadow-card: 0 2px 8px rgba(0, 0, 0, 0.06);
+$control-height: 44px;
+$sidebar-width: 240px;
+$header-height: 64px;
+$content-padding: 32px;
+$content-max: 1100px;
+
+// Breakpoint where the original design hides the sidebar (we replace it with a drawer)
+$bp-mobile: 800px;
+
+$font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;

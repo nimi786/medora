@@ -1,2 +1,149 @@
-# medora
-Smart Clinic Appointment System
+# Medora – Smart Clinic Appointment System
+
+*Be Healthy, Be Happy* — a clinic appointment system for **Ganesa Meds (Pvt) Ltd**.
+University project: The Open University of Sri Lanka, EEY4189 Software Design in Group.
+
+> **Status (3 Dec 2026): Phases 1–9 implemented and verified; team repository https://github.com/savithdev/medora (private).** Patient, Doctor and Receptionist portals work end to end against
+> SQL Server: registration with email verification, booking with double-booking protection, simulated payments,
+> check-in, consultation notes, notifications/reminders and reports. Verified results and known limitations are in
+> [`docs/progress-tracker.md`](docs/progress-tracker.md). The demonstration script is in [`docs/demo-guide.md`](docs/demo-guide.md).
+
+| Layer | Technology |
+|---|---|
+| Frontend | Angular 21.2, TypeScript 5.9, SCSS, NG-ZORRO 21.3 (Less-themed with the Medora tokens), Inter font bundled locally |
+| Backend | ASP.NET Core 10 Web API, EF Core 10.0.15, ASP.NET Core Identity. SignalR push is planned but deferred: notifications poll every 30 s (decision T13) |
+| Database | SQL Server **LocalDB 2019** — `MedoraDev` (development) and `MedoraTest` (integration tests), compatibility level 150 |
+| Tests | xUnit + WebApplicationFactory against real SQL Server; Vitest for Angular |
+
+## Quick start (new team member)
+**Full instructions: [`docs/team-setup-guide.md`](docs/team-setup-guide.md)**, covering software to install, the
+PowerShell execution policy, troubleshooting and a fresh-install checklist. Team Git workflow:
+[`docs/github-workflow.md`](docs/github-workflow.md).
+
+> ⚠️ Run setup and start-up from a **normal PowerShell window or the VS Code terminal**, never inside the Claude
+> desktop app. It is a packaged Windows app that redirects AppData, so LocalDB, the demo password and the encryption
+> keys would end up where your normal terminal cannot see them. The scripts detect this and refuse to run there
+> (team-setup-guide §7).
+
+Prerequisites: Git, .NET SDK 10, Node.js 24 LTS, SQL Server 2019 Express LocalDB. No global Angular CLI and no
+administrator rights are needed to set up or run Medora. Use `npm.cmd` / `npx.cmd`.
+
+Repository (private, invitation required): **https://github.com/savithdev/medora**
+```powershell
+git clone https://github.com/savithdev/medora.git Medora
+```
+```powershell
+cd Medora
+```
+
+From the folder where you cloned the repository:
+```powershell
+.\scripts\setup.ps1
+```
+```powershell
+.\scripts\start.ps1
+```
+```powershell
+.\scripts\stop.ps1
+```
+
+- **`setup.ps1`** (safe to repeat) checks the software, starts LocalDB, runs `dotnet tool restore`, `dotnet restore`
+  and `npm ci`, creates an HTTPS dev certificate (not trusted), asks you to choose a demo password (saved in .NET
+  user-secrets, **outside Git**), and runs EF Core migrations to create or update `MedoraDev`. It never drops, resets
+  or overwrites a database. Add `-RunTests` to also run all tests.
+- **`start.ps1`** opens the API and web app in two windows, waits until web app → API → database answers, then opens
+  http://localhost:4200. On the first start the API creates its encryption key in `%LOCALAPPDATA%\Medora\keys` and
+  seeds the fictional demo data (idempotent; dates relative to today).
+- **`stop.ps1`** stops only Medora's own processes.
+
+Windows' default execution policy (Restricted) blocks `.ps1` files. The project never changes it for you. The
+simplest option is temporary and affects only the current window:
+`Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned`. It ends when you close that window, and no Windows
+setting is changed. Alternatives are a per-user setting (your decision) or the manual commands below (team-setup-guide §2 and §5).
+
+## Manual setup (same steps, no scripts)
+From the repository root:
+```powershell
+dotnet tool restore
+```
+```powershell
+npm.cmd ci --prefix frontend
+```
+```powershell
+dotnet user-secrets set DemoData:Password "<choose-a-password>" --project backend/Medora.Api
+```
+```powershell
+dotnet tool run dotnet-ef database update --project backend/Medora.Api
+```
+
+`database update` creates or updates **only** the `MedoraDev` database. It never drops anything.
+Demo accounts are listed in `docs/demo-guide.md`.
+
+## Run the application manually (two terminals)
+
+**Terminal 1 – API** (https://localhost:7149):
+```powershell
+dotnet run --project backend/Medora.Api --launch-profile https
+```
+
+**Terminal 2 – Web app** (http://localhost:4200):
+```powershell
+npm.cmd --prefix frontend start
+```
+
+Then open:
+- http://localhost:4200 — sign in or create a patient account
+- http://localhost:4200/dev/mailbox — **development-only** simulated mailbox (verification/reset/invitation links). It exists only when the API runs in Development and only answers requests from this computer.
+- http://localhost:4200/status — live check of web app → API → SQL Server (after signing in)
+- https://localhost:7149/api/health — raw health JSON
+
+The Angular dev server proxies `/api` and `/hubs` to the API (`frontend/proxy.conf.json`), so the browser only ever
+talks to one origin. The ASP.NET Core development certificate is **not trusted** on this PC. The proxy accepts it,
+but opening `https://localhost:7149` directly shows a browser warning. Trusting it (`dotnet dev-certs https --trust`)
+changes Windows certificate trust and is the owner's decision.
+
+## Build and test
+```powershell
+dotnet build backend/Medora.slnx
+```
+```powershell
+dotnet test backend/Medora.slnx
+```
+```powershell
+npm.cmd --prefix frontend run build
+```
+```powershell
+npm.cmd --prefix frontend test -- --watch=false
+```
+
+The backend tests run against the **`MedoraTest`** database (created automatically if missing). They insert fictional
+rows and delete only the rows they created. They never touch `MedoraDev` and never drop or reset a database.
+
+## Repository layout
+```
+scripts/                setup.ps1, start.ps1, stop.ps1 (+ shared _common.ps1)
+backend/Medora.Api      Web API: Domain/, Data/ (DbContext + migrations), Features/, Infrastructure/
+backend/Medora.Tests    xUnit integration tests (SQL Server)
+frontend/               Angular app: src/app/{core,layout,shared,features}, src/styles (tokens + NG-ZORRO theme)
+docs/                   Original PDF/PPTX (read-only) + RTM, architecture, decisions, progress, AI-usage log
+design-reference/       Original Claude Design export — visual source of truth (read-only)
+CLAUDE.md               Permanent project rules for AI-assisted development
+```
+
+> Note: on this PC `ng build` occasionally keeps running after printing "Output location". The build has finished
+> at that point and `Ctrl+C` is safe.
+
+## Key safeguards (all covered by automated tests)
+- Cookie authentication (HttpOnly, Secure, SameSite=Strict), server-side antiforgery on every POST/PUT/DELETE,
+  lockout after 5 failures, rate-limited auth endpoints, confirmed email required, and immediate session revocation on
+  deactivation or password reset.
+- Exactly three roles; patients can never assign themselves a role; receptionists can never read medical notes;
+  doctors see only their own patients; patients never receive the doctor's private notes.
+- **No overlapping appointments** for a doctor or a patient: 15-minute time blocks with unique indexes (decision T1).
+- **No overlapping doctor sessions or leave**: SQL triggers (decision T2).
+- **At most one successful payment per appointment**: filtered unique index (D4).
+- **Medical notes and NIC encrypted at rest** with ASP.NET Data Protection. Keys live in `%LOCALAPPDATA%\Medora\keys`, outside the repository (D9).
+
+## Data and integrity rules
+- Fictional data only. No real card data: payments, email and SMS are **simulated** and labelled as such.
+- `docs/` and `design-reference/` are original sources and must not be modified. Their SHA-256 hashes are in `docs/decisions.md`.

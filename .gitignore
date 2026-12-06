@@ -1,0 +1,57 @@
+# ---------- Secrets & local config (never commit) ----------
+*.env
+.env*
+appsettings.*.local.json
+**/secrets.json
+*.pfx
+*.key
+*.pem
+# Data Protection key ring (kept outside the repo, ignored defensively)
+**/keys/
+**/DataProtection-Keys/
+
+# ---------- .NET ----------
+[Bb]in/
+[Oo]bj/
+*.user
+*.suo
+*.userprefs
+.vs/
+TestResults/
+*.trx
+*.coverage
+coverage*.xml
+
+# ---------- Node / Angular ----------
+node_modules/
+frontend/dist/
+frontend/.angular/
+frontend/coverage/
+npm-debug.log*
+yarn-error.log*
+
+# ---------- Editors / OS ----------
+.idea/
+*.swp
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# VS Code: keep shared settings only
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# ---------- Databases ----------
+*.mdf
+*.ldf
+
+# ---------- Claude Code local settings ----------
+.claude/settings.local.json
+
+# ---------- Local run state written by scripts/start.ps1 ----------
+.medora-run/
+
+# Claude Desktop preview-server config: machine-specific, and runs servers inside the AppData-redirected
+# environment (see docs/team-setup-guide.md section 7). Never commit it.
+.claude/launch.json

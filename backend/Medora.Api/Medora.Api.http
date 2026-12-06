@@ -1,0 +1,6 @@
+@Medora.Api_HostAddress = https://localhost:7149
+
+GET {{Medora.Api_HostAddress}}/api/health
+Accept: application/json
+
+###

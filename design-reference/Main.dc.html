@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Login</title><script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script></head><body><x-dc><helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,sans-serif;color:#0F172A;background:#F8FAFC}
+h1,h2,h3,p{margin:0}
+.card{background:#fff;border:1px solid #E2E8F0;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:8px;border:1px solid #2563EB;background:#2563EB;color:#fff;font:600 14px Inter,sans-serif;cursor:pointer;text-decoration:none;box-sizing:border-box}
+.btn:hover{background:#1D4ED8}
+.b2{background:#fff;color:#1D4ED8}.b2:hover{background:#EFF6FF}
+.bd{background:#fff;color:#B91C1C;border-color:#FCA5A5}.bd:hover{background:#FEF2F2}
+.btn:disabled{background:#E2E8F0;border-color:#E2E8F0;color:#64748B;cursor:not-allowed}
+.tag{display:inline-block;padding:2px 10px;border-radius:6px;font-size:12px;font-weight:600}
+.ok{background:#DCFCE7;color:#166534}.bl{background:#DBEAFE;color:#1E40AF}.or{background:#FEF3C7;color:#92400E}
+.nv{display:flex;align-items:center;gap:12px;height:44px;padding:0 12px;border-radius:8px;color:#475569;font:500 14px Inter,sans-serif;text-decoration:none}
+.nv:hover{background:#F1F5F9}.on{background:#EFF6FF;color:#1D4ED8;font-weight:600}
+.ib{position:relative;width:44px;height:44px;border:0;background:none;border-radius:8px;color:#475569;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.av{border-radius:50%;background:#DBEAFE;color:#1D4ED8;font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
+.lb{display:block;font-size:14px;font-weight:500;margin-bottom:6px}
+.in{width:100%;height:44px;box-sizing:border-box;border:1px solid #CBD5E1;border-radius:8px;padding:0 12px;font:400 14px Inter,sans-serif;background:#fff}
+.mt{font-size:13px;color:#64748B}
+@media(max-width:800px){aside{display:none}}
+</style></helmet>
+<div style="display:flex;min-height:760px;flex-wrap:wrap">
+<section style="flex:45 1 360px;background:#EFF6FF;display:flex;flex-direction:column;justify-content:center;padding:64px;gap:24px">
+<div style="display:flex;align-items:center;gap:12px"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2563EB"></rect><path d="M16 7v8M12 11h8" stroke="#fff" stroke-width="2.5" stroke-linecap="round"></path><path d="M6 21h6l2-4 3 8 2-4h7" stroke="#5EEAD4" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg><span style="font-size:28px;font-weight:700;color:#1D4ED8;letter-spacing:1px">MEDORA</span></div>
+<div><h1 style="font-size:32px;font-weight:700;line-height:1.25">Smart Clinic<br>Appointment System</h1><p style="margin-top:12px;font-size:18px;color:#0F766E;font-weight:600">Be Healthy, Be Happy</p><p style="margin-top:12px;color:#475569;font-size:16px;max-width:360px">Simple and convenient clinic appointments for everyone.</p></div>
+<svg width="160" height="120" viewBox="0 0 160 120" aria-hidden="true"><rect x="40" y="20" width="100" height="90" rx="12" fill="#fff" stroke="#BFDBFE" stroke-width="2"></rect><path d="M40 48h100" stroke="#BFDBFE" stroke-width="2"></path><rect x="58" y="62" width="20" height="16" rx="3" fill="#2563EB"></rect><rect x="90" y="62" width="20" height="16" rx="3" fill="#BFDBFE"></rect><rect x="58" y="86" width="20" height="14" rx="3" fill="#BFDBFE"></rect><circle cx="34" cy="34" r="16" fill="#14B8A6"></circle><path d="M34 27v14M27 34h14" stroke="#fff" stroke-width="3" stroke-linecap="round"></path></svg>
+</section>
+<section style="flex:55 1 420px;display:flex;align-items:center;justify-content:center;padding:32px">
+<div class="card" style="width:100%;max-width:440px;padding:40px;box-sizing:border-box">
+<h2 style="font-size:28px;font-weight:700">Welcome Back</h2><p class="mt" style="margin:8px 0 24px;font-size:14px">Sign in to continue to Medora</p>
+<div style="margin-bottom:16px"><label class="lb" for="e">Email Address *</label><input id="e" class="in" placeholder="example@email.com"></div>
+<div style="margin-bottom:16px"><label class="lb" for="p">Password *</label><input id="p" type="password" class="in" value="password"></div>
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;font-size:14px"><label><input type="checkbox"> Remember me</label><a href="#" style="color:#1D4ED8;text-decoration:none;font-weight:500">Forgot Password?</a></div>
+<button class="btn" style="width:100%">Sign In</button>
+<p style="text-align:center;margin-top:24px;font-size:14px;color:#64748B">Don't have an account? <a href="#" style="color:#1D4ED8;font-weight:600;text-decoration:none">Create an Account</a></p>
+</div></section></div>
+</x-dc><script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":760}}'>class Component extends DCLogic{renderVals(){return {};}}</script></body></html>

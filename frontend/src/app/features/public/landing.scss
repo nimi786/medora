@@ -1,0 +1,64 @@
+@use 'styles/tokens' as t;
+
+// Public landing page (decision D14): existing tokens only — no new colours or gradients.
+:host { display: block; background: t.$bg; }
+.wrap { max-width: t.$content-max; margin: 0 auto; padding: 0 t.$content-padding; box-sizing: border-box; }
+.ic { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex: none;
+  border-radius: t.$radius-tile; background: t.$nav-active-bg; color: t.$primary-dark; }
+
+// Hero: same pale-blue panel and illustration as the original login design
+.hero { background: t.$nav-active-bg; padding: 64px 0; }
+.hero-in { display: flex; align-items: center; gap: 48px; }
+.hero-text { flex: 1 1 520px; }
+.tagline { font-size: 18px; font-weight: 600; color: t.$teal-dark; }
+h1 { margin-top: 8px; font-size: 44px; line-height: 1.15; font-weight: 700; }
+.lead { margin: 16px 0 24px; max-width: 560px; font-size: 17px; line-height: 1.6; color: t.$text-nav; }
+.ticks { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 8px; color: t.$text-nav; font-size: 15px;
+  li { display: flex; align-items: center; gap: 8px; } m-icon { color: t.$teal; } }
+.hero-art { flex: 0 1 360px; display: flex; justify-content: center; svg { max-width: 100%; height: auto; } }
+
+// Sections
+.block { padding: 64px 0; }
+.alt { background: t.$card; border-top: 1px solid t.$border; border-bottom: 1px solid t.$border; }
+.title { font-size: 28px; font-weight: 700; }
+.sub { margin: 8px 0 32px; font-size: 16px; color: t.$text-secondary; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; list-style: none; margin: 0; padding: 0; }
+.card { padding: 24px;
+  h3 { margin: 16px 0 8px; font-size: 17px; font-weight: 600; }
+  p { font-size: 14px; line-height: 1.6; color: t.$text-secondary; } }
+.num { color: t.$primary-dark; }
+.cta { margin-top: 24px; padding: 24px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
+  > div { flex: 1 1 320px; } h3 { font-size: 20px; font-weight: 600; }
+  p { margin-top: 8px; color: t.$text-secondary; line-height: 1.6; } }
+.online { margin-top: 0; padding: 32px; .grow { flex: 1 1 360px; } }
+.big { width: 56px; height: 56px; border-radius: t.$radius-card; background: t.$teal; color: t.$card; }
+.about { display: grid; grid-template-columns: 3fr 2fr; gap: 48px; align-items: start;
+  p { margin-top: 16px; line-height: 1.7; color: t.$text-nav; } }
+.facts { list-style: none; margin: 0; padding: 24px; display: grid; gap: 16px; font-size: 14px; line-height: 1.6;
+  li { display: flex; gap: 12px; } m-icon { color: t.$primary-dark; } }
+
+// Footer
+.foot { background: t.$card; border-top: 1px solid t.$border; padding-top: 48px; font-size: 14px; }
+.foot-in { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 32px;
+  .brand p { margin-top: 12px; color: t.$text-secondary; max-width: 320px; }
+  nav { display: flex; flex-direction: column; gap: 8px; }
+  h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  a { color: t.$text-nav; text-decoration: none; &:hover { color: t.$primary-dark; text-decoration: underline; } } }
+.legal { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-top: 32px; padding-top: 16px;
+  padding-bottom: 24px; border-top: 1px solid t.$border; font-size: 12px; color: t.$text-secondary; }
+
+// Tablet
+@media (max-width: 960px) {
+  .hero-art { display: none; }
+  .about { grid-template-columns: 1fr; gap: 24px; }
+}
+// Mobile (same breakpoint as the app shell)
+@media (max-width: t.$bp-mobile) {
+  .wrap { padding: 0 16px; }
+  .hero { padding: 40px 0; }
+  h1 { font-size: 32px; }
+  .block { padding: 48px 0; }
+  .title { font-size: 24px; }
+  .cta .ant-btn { width: 100%; }
+  .foot-in { grid-template-columns: 1fr 1fr; .brand { grid-column: 1 / -1; } }
+}

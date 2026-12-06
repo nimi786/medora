@@ -1,0 +1,8 @@
+# Original client/design sources must be stored and checked out byte-for-byte (no line-ending conversion),
+# so their SHA-256 hashes in docs/decisions.md stay valid on every machine.
+design-reference/** -text
+docs/*.pdf binary
+docs/*.pptx binary
+
+# PowerShell scripts always use Windows line endings, whatever each member's Git settings are.
+*.ps1 text eol=crlf
