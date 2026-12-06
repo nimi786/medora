@@ -11,12 +11,13 @@ import { ClinicDatePipe, LkrPipe, initials } from '../../core/format';
 import { problemMessage } from '../../core/http';
 import { Appointment, MedicalRecord } from '../../core/models';
 import { EmptyState, StatusTag } from '../../shared/ui/bits';
+import { ConsultationTypeTag, JoinOnline } from '../../shared/ui/consultation';
 import { PaymentDialog } from '../../shared/ui/payment-dialog';
 
-/** Patient appointment history with pay / reschedule / cancel and read-only consultation summary. */
+/** Patient appointment history with pay / reschedule / cancel, online join and read-only consultation summary. */
 @Component({
   selector: 'm-my-appointments',
-  imports: [RouterLink, NzButtonModule, NzModalModule, NzPopconfirmModule, NzTabsModule, ClinicDatePipe, LkrPipe, StatusTag, EmptyState, PaymentDialog],
+  imports: [RouterLink, NzButtonModule, NzModalModule, NzPopconfirmModule, NzTabsModule, ClinicDatePipe, LkrPipe, StatusTag, EmptyState, PaymentDialog, ConsultationTypeTag, JoinOnline],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="m-head"><div><h1 class="m-page-title">My Appointments</h1><p class="m-page-sub">Upcoming visits, history, payments and consultation notes.</p></div>
@@ -33,9 +34,10 @@ import { PaymentDialog } from '../../shared/ui/payment-dialog';
           <div class="info">
             <div class="doc">{{ a.doctor.name }} <span class="m-muted">· {{ a.doctor.title }}</span></div>
             <div class="when">{{ a.startAt | clinic }}</div>
-            <div class="tags"><m-status [value]="a.status" /><span class="m-muted">ID: {{ a.reference }}</span>
+            <div class="tags"><m-status [value]="a.status" /><m-consultation-type [type]="a.consultationType" /><span class="m-muted">ID: {{ a.reference }}</span>
               <span class="m-muted">{{ a.doctor.fee | lkr }}</span><m-status [value]="a.paymentStatus" /></div>
             @if (a.cancelReason) { <div class="m-muted small">Reason: {{ a.cancelReason }}</div> }
+            @if (a.consultationType === 'Online') { <m-join-online class="online" [appointment]="a" /> }
           </div>
           <div class="m-actions">
             @if (a.paymentStatus === 'Pending' && (a.status === 'Confirmed' || a.status === 'CheckedIn' || a.status === 'Completed')) {
@@ -79,7 +81,7 @@ import { PaymentDialog } from '../../shared/ui/payment-dialog';
     .item { padding: 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; } .item.hl { border-color: #2563EB; }
     .av { width: 48px; height: 48px; font-size: 16px; } .info { flex: 1; min-width: 240px; }
     .doc { font-weight: 600; font-size: 16px; } .when { margin-top: 4px; } .small { font-size: 13px; }
-    .tags { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .tags { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; } .online { margin-top: 12px; }
     .rec dt { font-weight: 600; margin-top: 8px; } .rec dd { margin: 2px 0 0; white-space: pre-wrap; }
   `,
 })

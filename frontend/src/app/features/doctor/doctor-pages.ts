@@ -13,15 +13,24 @@ import { ClinicDatePipe, LkrPipe, greeting } from '../../core/format';
 import { problemMessage } from '../../core/http';
 import { Appointment, DoctorSummary, Leave, MedicalRecord, Patient, Session } from '../../core/models';
 import { EmptyState, StatCard, StatusTag } from '../../shared/ui/bits';
+import { ConsultationTypeTag, JoinOnline, MeetingLinkManager } from '../../shared/ui/consultation';
 
 const COMMON = [NzButtonModule, NzTableModule, ClinicDatePipe];
 
 // ---------------------------------------------------------------- Doctor dashboard
-interface DoctorDash { doctorId: number; firstName: string; lastName: string; specialization: string; todayTotal: number; waiting: number; completed: number; upcomingWeek: number; today: Appointment[]; }
+interface DoctorDash {
+  doctorId: number; firstName: string; lastName: string; specialization: string; todayTotal: number; waiting: number; completed: number; upcomingWeek: number;
+  onlineToday: number; onlineWithoutLink: number; today: Appointment[];
+}
+
+/** Type badge plus, for online consultations, whether the Zoom link has been added (never the link itself). */
+const TYPE_CELL = `<m-consultation-type [type]="a.consultationType" />
+  @if (a.consultationType === 'Online' && a.status === 'Confirmed') {
+    @if (a.hasMeetingLink) { <span class="m-tag ok">Link added</span> } @else { <span class="m-tag warn">No link yet</span> } }`;
 
 @Component({
   selector: 'm-doctor-dashboard',
-  imports: [...COMMON, RouterLink, StatusTag, StatCard, EmptyState],
+  imports: [...COMMON, RouterLink, StatusTag, StatCard, EmptyState, ConsultationTypeTag],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="m-head"><div><h1 class="m-page-title">{{ hello }}, Dr. {{ d()?.lastName }}</h1>
@@ -34,19 +43,22 @@ interface DoctorDash { doctorId: number; firstName: string; lastName: string; sp
       <m-stat icon="activity" label="Next 7 Days" [value]="d()?.upcomingWeek ?? '–'" />
     </div>
     <section>
-      <h2 class="m-section-title">Today's Appointments</h2>
+      <h2 class="m-section-title">Today's Appointments
+        @if (d()?.onlineToday) { <span class="m-muted small" data-test="online-today">{{ d()!.onlineToday }} online
+          @if (d()!.onlineWithoutLink) { · <span class="m-tag warn">{{ d()!.onlineWithoutLink }} without a meeting link</span> }</span> }</h2>
       @if (d()?.today?.length) {
         <div class="m-card m-table-wrap"><nz-table [nzData]="d()!.today" [nzShowPagination]="false" nzSize="middle">
-          <thead><tr><th>Time</th><th>Patient</th><th>Reason</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Time</th><th>Patient</th><th>Type</th><th>Reason</th><th>Status</th><th></th></tr></thead>
           <tbody>@for (a of d()!.today; track a.id) {
-            <tr><td>{{ a.startAt | clinic: 'hh:mm a' }}</td><td>{{ a.patient.name }}</td><td>{{ a.reason || '—' }}</td>
+            <tr><td>{{ a.startAt | clinic: 'hh:mm a' }}</td><td>{{ a.patient.name }}</td><td><div class="type">${TYPE_CELL}</div></td><td>{{ a.reason || '—' }}</td>
               <td><m-status [value]="a.status" /></td>
               <td><a nz-button nzSize="small" [nzType]="a.status === 'CheckedIn' ? 'primary' : 'default'" [routerLink]="['/doctor/consultation', a.id]">
                 {{ a.status === 'Completed' ? 'View notes' : a.status === 'CheckedIn' ? 'Start consultation' : 'Open' }}</a></td></tr>
           }</tbody></nz-table></div>
       } @else if (d()) { <m-empty text="No appointments today." /> }
     </section>`,
-  styles: `:host { display: contents; }`,
+  styles: `:host { display: contents; } .small { font-size: 13px; font-weight: 400; margin-left: 8px; }
+    .type { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }`,
 })
 export class DoctorDashboard implements OnInit {
   private readonly http = inject(HttpClient);
@@ -58,7 +70,7 @@ export class DoctorDashboard implements OnInit {
 // ---------------------------------------------------------------- Doctor appointments (by date)
 @Component({
   selector: 'm-doctor-appointments',
-  imports: [...COMMON, RouterLink, StatusTag, FormsModule, NzInputModule, EmptyState],
+  imports: [...COMMON, RouterLink, StatusTag, FormsModule, NzInputModule, EmptyState, ConsultationTypeTag],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="m-head"><div><h1 class="m-page-title">Appointments</h1><p class="m-page-sub">Your assigned appointments.</p></div>
@@ -66,13 +78,13 @@ export class DoctorDashboard implements OnInit {
         <button nz-button class="m-btn-secondary" (click)="date = ''; load()">Upcoming</button></div></div>
     @if (items().length) {
       <div class="m-card m-table-wrap"><nz-table [nzData]="items()" [nzPageSize]="20" nzSize="middle">
-        <thead><tr><th>Date &amp; time</th><th>Patient</th><th>Reason</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Date &amp; time</th><th>Patient</th><th>Type</th><th>Reason</th><th>Status</th><th></th></tr></thead>
         <tbody>@for (a of items(); track a.id) {
-          <tr><td>{{ a.startAt | clinic: 'EEE d MMM · hh:mm a' }}</td><td>{{ a.patient.name }}</td><td>{{ a.reason || '—' }}</td>
+          <tr><td>{{ a.startAt | clinic: 'EEE d MMM · hh:mm a' }}</td><td>{{ a.patient.name }}</td><td><div class="type">${TYPE_CELL}</div></td><td>{{ a.reason || '—' }}</td>
             <td><m-status [value]="a.status" /></td><td><a nz-button nzSize="small" [routerLink]="['/doctor/consultation', a.id]">Open</a></td></tr>
         }</tbody></nz-table></div>
     } @else { <m-empty text="No appointments for this selection." /> }`,
-  styles: `:host { display: contents; }`,
+  styles: `:host { display: contents; } .type { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }`,
 })
 export class DoctorAppointments implements OnInit {
   private readonly http = inject(HttpClient);
@@ -88,13 +100,25 @@ export class DoctorAppointments implements OnInit {
 // ---------------------------------------------------------------- Consultation (medical record + complete)
 @Component({
   selector: 'm-consultation',
-  imports: [...COMMON, StatusTag, ReactiveFormsModule, NzInputModule, NzPopconfirmModule, LkrPipe],
+  imports: [...COMMON, StatusTag, ReactiveFormsModule, NzInputModule, NzPopconfirmModule, LkrPipe, ConsultationTypeTag, JoinOnline, MeetingLinkManager],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (a(); as a) {
       <div class="m-head"><div><h1 class="m-page-title">Consultation</h1>
         <p class="m-page-sub">{{ a.patient.name }} · {{ a.startAt | clinic }} · {{ a.reference }}</p></div>
-        <m-status [value]="a.status" /></div>
+        <div class="m-actions"><m-consultation-type [type]="a.consultationType" /><m-status [value]="a.status" /></div></div>
+
+      @if (a.consultationType === 'Online') {
+        <section class="m-card pad online" aria-labelledby="online-title">
+          <h2 class="m-section-title" id="online-title">Online consultation</h2>
+          <p class="m-muted">Hosted in your own Zoom account; Medora only stores the participant invitation link (encrypted) and does not
+            host or record the video. No check-in is needed for online consultations.</p>
+          <div class="online-grid">
+            <m-meeting-link [appointment]="a" (changed)="linkChanged($event)" />
+            <m-join-online [appointment]="a" />
+          </div>
+        </section>
+      }
 
       <div class="layout">
         <section class="m-card pad main">
@@ -140,6 +164,7 @@ export class DoctorAppointments implements OnInit {
     .short { max-width: 220px; } .h { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
     .dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; margin: 0 0 20px; } dd { margin: 0; font-weight: 600; }
     .hist { padding: 8px 0; border-top: 1px solid #E2E8F0; font-size: 14px; }
+    .online p { margin: 0 0 16px; } .online-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; align-items: start; }
   `,
 })
 export class Consultation implements OnInit {
@@ -177,6 +202,11 @@ export class Consultation implements OnInit {
       this.hasRecord.set(true); this.msg.success('Consultation notes saved (encrypted).');
     } catch (e) { this.msg.error(problemMessage(e)); }
     finally { this.saving.set(false); }
+  }
+
+  /** Keeps the link status shown by the Join panel in step after an add or removal (the link itself is not kept here). */
+  protected linkChanged(hasLink: boolean): void {
+    this.a.update((a) => (a ? { ...a, hasMeetingLink: hasLink } : a));
   }
 
   protected async complete(): Promise<void> {

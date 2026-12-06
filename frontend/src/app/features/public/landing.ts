@@ -2,23 +2,24 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { AuthService } from '../../core/auth.service';
+import { ClinicFeaturesService } from '../../core/clinic-features';
 import { Icon, MedoraIconName } from '../../shared/ui/icon';
 import { Logo } from '../../shared/ui/logo';
 import { LANDING_SECTIONS, LandingHeader } from './landing-header';
 
 /**
- * Online video consultation (Requirement 4, decision D17) is NOT implemented yet. While this is false the landing
- * page only announces it as "coming soon" and offers no way to book it. Switch it on only after the feature has been
- * implemented and tested end to end.
+ * Online video consultation (Requirement 4, decision D17) through EXTERNAL Zoom meeting links. Enabled publicly in
+ * Phase 6 after the team's real end-to-end Zoom test (5 Dec 2026). The clinic can still switch new online bookings off
+ * on the server (Clinic:OnlineConsultationEnabled); the page then says so and offers an in-person visit instead.
  */
-export const ONLINE_CONSULTATION_AVAILABLE = false;
+export const ONLINE_CONSULTATION_AVAILABLE = true;
 
 interface Service { name: string; icon: MedoraIconName; text: string; }
 interface Step { icon: MedoraIconName; title: string; text: string; }
 
 /**
- * Public landing page at "/" (decision D14). Static content only: it makes no API calls, so it works for anonymous
- * visitors, and every protected route and guard is unchanged. Built only from the existing tokens, logo and icons.
+ * Public landing page at "/" (decision D14). Its only API call is the anonymous, read-only GET /api/clinic/features
+ * (Phase 6); if it fails the page still works. Every protected route and guard is unchanged. Built only from the existing tokens, logo and icons.
  */
 @Component({
   selector: 'm-landing',
@@ -30,7 +31,18 @@ interface Step { icon: MedoraIconName; title: string; text: string; }
 export class Landing {
   private readonly auth = inject(AuthService);
 
-  protected readonly onlineAvailable = ONLINE_CONSULTATION_AVAILABLE;
+  private readonly features = inject(ClinicFeaturesService);
+  /** Shown unless the server reports online booking switched off (unknown = shown; the server still decides). */
+  protected readonly onlineAvailable = computed(() => ONLINE_CONSULTATION_AVAILABLE && this.features.online() !== false);
+
+  constructor() { void this.features.load(); }
+
+  /** "Book Online Consultation" goes into the authenticated booking flow with the online type preselected. */
+  protected readonly onlineLink = computed((): { path: string; query: Record<string, string> } => {
+    const role = this.auth.role();
+    if (!role) return { path: '/login', query: { returnUrl: '/patient/doctors?type=online' } };
+    return role === 'Patient' ? { path: '/patient/doctors', query: { type: 'online' } } : { path: this.auth.homeFor(role), query: {} };
+  });
   protected readonly sections = LANDING_SECTIONS;
   protected readonly year = new Date().getFullYear();
   protected readonly signedIn = this.auth.isSignedIn;

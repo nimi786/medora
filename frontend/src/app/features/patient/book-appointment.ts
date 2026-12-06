@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -7,19 +7,23 @@ import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { AuthService } from '../../core/auth.service';
+import { ClinicFeaturesService } from '../../core/clinic-features';
 import { ClinicDatePipe, LkrPipe, addDays, clinicDate, todayIso } from '../../core/format';
 import { problemMessage } from '../../core/http';
-import { Appointment, DoctorSummary, Patient, Slot } from '../../core/models';
+import { Appointment, ConsultationType, DoctorSummary, Patient, Slot } from '../../core/models';
 import { StatusTag } from '../../shared/ui/bits';
+import { ConsultationTypeTag } from '../../shared/ui/consultation';
+import { Icon, MedoraIconName } from '../../shared/ui/icon';
 import { PaymentDialog } from '../../shared/ui/payment-dialog';
 
 /**
  * Book Appointment from design-reference/Book.dc.html (duplicated dashboard block removed).
  * One component serves three flows: patient booking, Admin booking for a patient, and rescheduling.
+ * New bookings choose the consultation type: in-person (default) or online video through an external Zoom link (D17).
  */
 @Component({
   selector: 'm-book-appointment',
-  imports: [FormsModule, RouterLink, NzButtonModule, NzInputModule, NzSelectModule, ClinicDatePipe, LkrPipe, StatusTag, PaymentDialog],
+  imports: [FormsModule, RouterLink, NzButtonModule, NzInputModule, NzSelectModule, ClinicDatePipe, LkrPipe, StatusTag, PaymentDialog, ConsultationTypeTag, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './book-appointment.html',
   styleUrl: './book-appointment.scss',
@@ -33,6 +37,8 @@ export class BookAppointment implements OnInit {
   readonly reschedule = input<string | undefined>();
   readonly date = input<string | undefined>();
   readonly patientId = input<string | undefined>();
+  /** ?type=online preselects an online consultation (e.g. from the landing page). In-person stays the default. */
+  readonly type = input<string | undefined>();
 
   protected readonly isAdmin = this.auth.role() === 'Admin';
   protected readonly doctor = signal<DoctorSummary | null>(null);
@@ -46,6 +52,19 @@ export class BookAppointment implements OnInit {
   protected readonly booked = signal<Appointment | null>(null);
   protected readonly paying = signal<Appointment | null>(null);
   protected reason = '';
+  protected readonly consultationType = signal<ConsultationType>('InPerson');
+  /** Set when the server refused an online booking because online consultations are switched off. */
+  protected readonly onlineUnavailable = signal(false);
+  private readonly features = inject(ClinicFeaturesService);
+  /** The server reported (GET /api/clinic/features) that new online bookings are switched off. */
+  protected readonly onlineOff = computed(() => this.features.online() === false);
+  /** An online booking that the server is known to refuse: Confirm is disabled and the reason is shown. */
+  protected readonly onlineBlocked = computed(() =>
+    !this.isReschedule() && this.consultationType() === 'Online' && (this.onlineOff() || this.onlineUnavailable()));
+  protected readonly types: { value: ConsultationType; label: string; icon: MedoraIconName; text: string }[] = [
+    { value: 'InPerson', label: 'In-Person Visit', icon: 'user', text: 'Visit the doctor at the clinic.' },
+    { value: 'Online', label: 'Online Video Consultation', icon: 'video', text: 'Meet the doctor by video through a Zoom link from the doctor.' },
+  ];
   // Admin: patient picker
   protected readonly patients = signal<Patient[]>([]);
   protected patient: number | null = null;
@@ -59,9 +78,13 @@ export class BookAppointment implements OnInit {
   protected readonly afternoon = computed(() => this.slots().filter((s) => Number(clinicDate(s.startAt, 'H')) >= 12));
   protected readonly step = computed(() => (this.booked() ? 4 : this.selected() ? 3 : this.selectedDate() ? 2 : 1));
   protected readonly isReschedule = computed(() => !!this.original());
+  /** Rescheduling keeps the original type (the reschedule API only moves the time). */
+  protected readonly shownType = computed<ConsultationType>(() => this.original()?.consultationType ?? this.consultationType());
 
   async ngOnInit(): Promise<void> {
+    if (!this.reschedule()) void this.features.load();
     if (this.date()) this.selectedDate.set(this.date()!);
+    if (this.type()?.toLowerCase() === 'online') this.consultationType.set('Online');
     try {
       this.doctor.set(await firstValueFrom(this.http.get<DoctorSummary>(`/api/doctors/${this.doctorId()}`)));
       if (this.reschedule()) {
@@ -94,6 +117,10 @@ export class BookAppointment implements OnInit {
     finally { this.loadingSlots.set(false); }
   }
 
+  protected chooseType(t: ConsultationType): void {
+    this.consultationType.set(t); this.onlineUnavailable.set(false); this.error.set(null);
+  }
+
   protected async searchPatients(q: string): Promise<void> {
     this.patients.set(await firstValueFrom(this.http.get<Patient[]>('/api/patients', { params: q ? { q } : {} })));
   }
@@ -108,11 +135,16 @@ export class BookAppointment implements OnInit {
         ? await firstValueFrom(this.http.post<Appointment>(`/api/appointments/${this.original()!.id}/reschedule`, { startAt: slot.startAt }))
         : await firstValueFrom(this.http.post<Appointment>('/api/appointments', {
             doctorId: Number(this.doctorId()), startAt: slot.startAt, reason: this.reason.trim() || null,
-            patientId: this.isAdmin ? this.patient : null,
+            patientId: this.isAdmin ? this.patient : null, consultationType: this.consultationType(),
           }));
       this.booked.set(a);
     } catch (e) {
       this.error.set(problemMessage(e));
+      if (e instanceof HttpErrorResponse && e.status === 409 && e.error?.code === 'online_unavailable') {
+        // Never fall back to an in-person booking silently: keep the choice and the slot, and explain.
+        this.onlineUnavailable.set(true);
+        return;
+      }
       await this.loadSlots(); // someone may have just taken the slot — refresh availability
       this.selected.set(null);
     } finally { this.busy.set(false); }

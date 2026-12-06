@@ -49,7 +49,7 @@ import { AuthService } from '../../core/auth.service';
           @if (d.nextAvailable) { <div class="m-muted">Next Available: {{ d.nextAvailable | clinic: 'EEE d MMM · hh:mm a' }}</div> }
           <div class="btns">
             <button nz-button class="m-btn-secondary" (click)="profile.set(d)">View Profile</button>
-            <a nz-button nzType="primary" [routerLink]="[bookBase, d.id]" [queryParams]="date ? { date } : {}">Book Appointment</a>
+            <a nz-button nzType="primary" [routerLink]="[bookBase, d.id]" [queryParams]="bookParams()">Book Appointment</a>
           </div>
         </div>
       }
@@ -66,7 +66,7 @@ import { AuthService } from '../../core/auth.service';
             <dt class="m-muted">Consultation fee</dt><dd>{{ d.consultationFee | lkr }}</dd>
             @if (d.room) { <dt class="m-muted">Room</dt><dd>{{ d.room }}</dd> }
             <dt class="m-muted">Next available</dt><dd>{{ d.nextAvailable ? (d.nextAvailable | clinic) : 'No free slots in the next 2 weeks' }}</dd></dl>
-          <a nz-button nzType="primary" nzBlock [routerLink]="[bookBase, d.id]" (click)="profile.set(null)">Book Appointment</a>
+          <a nz-button nzType="primary" nzBlock [routerLink]="[bookBase, d.id]" [queryParams]="bookParams()" (click)="profile.set(null)">Book Appointment</a>
         }
       </ng-container>
     </nz-modal>
@@ -90,6 +90,8 @@ export class FindDoctors implements OnInit {
   protected readonly router = inject(Router);
   /** Bound from the query string (?specializationId=1). */
   readonly specializationIdParam = input<string | undefined>(undefined, { alias: 'specializationId' });
+  /** ?type=online (from the landing page) is passed on to the booking page, where it preselects an online consultation. */
+  readonly type = input<string | undefined>();
 
   protected readonly today = todayIso();
   protected readonly bookBase = this.auth.role() === 'Admin' ? '/admin/book' : '/patient/book';
@@ -101,6 +103,13 @@ export class FindDoctors implements OnInit {
   protected readonly loading = signal(false);
   protected readonly profile = signal<DoctorSummary | null>(null);
   private timer?: ReturnType<typeof setTimeout>;
+
+  protected bookParams(): Record<string, string> {
+    const params: Record<string, string> = {};
+    if (this.date) params['date'] = this.date;
+    if (this.type()?.toLowerCase() === 'online') params['type'] = 'online';
+    return params;
+  }
 
   async ngOnInit(): Promise<void> {
     const p = this.specializationIdParam();

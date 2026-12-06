@@ -15,6 +15,7 @@
       <dt class="m-muted">Appointment ID</dt><dd>{{ a.reference }}</dd>
       <dt class="m-muted">Patient</dt><dd>{{ a.patient.name }}</dd>
       <dt class="m-muted">Doctor</dt><dd>{{ a.doctor.name }}</dd>
+      <dt class="m-muted">Consultation</dt><dd><m-consultation-type [type]="a.consultationType" /></dd>
       <dt class="m-muted">Date &amp; time</dt><dd>{{ a.startAt | clinic }}</dd>
       <dt class="m-muted">Consultation Fee</dt><dd>{{ a.doctor.fee | lkr }}</dd>
       <dt class="m-muted">Payment Status</dt><dd><m-status [value]="a.paymentStatus" /></dd>
@@ -26,6 +27,19 @@
       <a nz-button class="m-btn-secondary" [routerLink]="isAdmin ? '/admin/appointments' : '/patient/appointments'">
         {{ isAdmin ? 'View appointments' : 'View my appointments' }}</a>
     </div>
+    @if (a.consultationType === 'Online') {
+      <p class="online-note" data-test="online-confirmation">
+        @if (isReschedule()) {
+          @if (isAdmin) { This online consultation keeps its meeting link. Ask the doctor to change the meeting time in Zoom, or replace the link from Appointments if the invitation changed. }
+          @else { Your online consultation keeps its meeting link. If the doctor changes it, the Join button always uses the latest link. }
+        } @else {
+          @if (isAdmin) { Online consultation: the doctor adds the Zoom meeting link, or you can add the link the doctor gives you from Appointments. }
+          @else { Online consultation: the doctor will add the Zoom meeting link before your appointment. }
+        }
+        @if (a.joinOpensAt) { Joining opens {{ a.joinOpensAt | clinic: 'EEEE, d MMMM · hh:mm a' }}{{ isAdmin ? '' : ', from My Appointments' }}. }
+        Medora does not host or record the video.
+      </p>
+    }
     <p class="m-muted">A confirmation has been added to notifications and sent by email (simulated).</p>
   </section>
   <m-payment-dialog [appointment]="paying()" (closed)="paid($event)" />
@@ -50,6 +64,33 @@
             }
           </nz-select>
           <a class="m-link small" routerLink="/admin/patients" [queryParams]="{ create: 1 }">Register a new walk-in patient</a>
+        </section>
+      }
+
+      @if (!isReschedule()) {
+        <section class="m-card pad" aria-labelledby="type-title">
+          <h2 class="h" id="type-title">Consultation Type</h2>
+          <div class="types">
+            @for (t of types; track t.value) {
+              <button type="button" class="type" [class.sel]="consultationType() === t.value" [attr.aria-pressed]="consultationType() === t.value"
+                      [attr.data-type]="t.value" (click)="chooseType(t.value)">
+                <span class="ic"><m-icon [name]="t.icon" [size]="22" /></span>
+                <span class="tx"><span class="tname">{{ t.label }}</span><span class="m-muted">{{ t.text }}</span></span>
+              </button>
+            }
+          </div>
+          @if (consultationType() === 'Online') {
+            @if (onlineUnavailable()) {
+              <p class="m-error note" role="alert" data-test="online-unavailable">Online consultations are not available at the moment, so no
+                appointment was booked. Choose In-Person Visit to book a visit at the clinic, or try again later.</p>
+            } @else if (onlineOff()) {
+              <p class="m-error note" role="alert" data-test="online-off">Online consultations are not available at the moment.
+                Choose In-Person Visit to book a visit at the clinic, or try again later.</p>
+            } @else {
+              <p class="m-muted note">The doctor hosts the consultation in their own Zoom account and adds the meeting link before the
+                appointment. You join from My Appointments shortly before the start time. Medora does not host or record the video.</p>
+            }
+          }
         </section>
       }
 
@@ -102,6 +143,7 @@
       <dl class="sum">
         <dt class="m-muted">Doctor</dt><dd>{{ doctor()?.name }}</dd>
         <dt class="m-muted">Specialization</dt><dd>{{ doctor()?.title }}</dd>
+        <dt class="m-muted">Consultation</dt><dd><m-consultation-type [type]="shownType()" /></dd>
         <dt class="m-muted">Date</dt><dd>{{ dayLabel(selectedDate(), 'd MMMM y') }}</dd>
         <dt class="m-muted">Time</dt><dd>{{ selected() ? (selected()!.startAt | clinic: 'hh:mm a') : '—' }}</dd>
         <dt class="m-muted">Consultation Fee</dt><dd>{{ doctor()?.consultationFee | lkr }}</dd>
@@ -109,7 +151,7 @@
         @if (original(); as o) { <dt class="m-muted">Current time</dt><dd>{{ o.startAt | clinic: 'd MMM · hh:mm a' }}</dd> }
       </dl>
       @if (error(); as e) { <p class="m-error" role="alert">{{ e }}</p> }
-      <button nz-button nzType="primary" nzBlock [nzLoading]="busy()" [disabled]="!selected()" (click)="confirm()">
+      <button nz-button nzType="primary" nzBlock [nzLoading]="busy()" [disabled]="!selected() || onlineBlocked()" (click)="confirm()">
         {{ isReschedule() ? 'Confirm New Time' : 'Confirm Appointment' }}</button>
       <button nz-button nzBlock class="m-btn-secondary" (click)="cancel()">Cancel</button>
     </aside>

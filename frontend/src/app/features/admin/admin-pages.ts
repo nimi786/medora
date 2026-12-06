@@ -13,15 +13,29 @@ import { ClinicDatePipe, LkrPipe, todayIso } from '../../core/format';
 import { problemMessage } from '../../core/http';
 import { Appointment, DoctorSummary, OutboundMessage, Patient, Specialization } from '../../core/models';
 import { EmptyState, StatCard, StatusTag } from '../../shared/ui/bits';
+import { ConsultationTypeTag, MeetingLinkManager } from '../../shared/ui/consultation';
 
 const COMMON = [FormsModule, NzButtonModule, NzInputModule, NzTableModule, NzPopconfirmModule];
 
-/** Shared row actions for the Admin (check-in, cash payment, reminder, cancel, reschedule). */
+/**
+ * Shared row actions for the Admin (check-in, cash payment, reminder, cancel, reschedule, online meeting link).
+ * Online consultations (D17): no check-in, and the Admin can add, replace or remove the Zoom link but never sees it
+ * and has no Join action.
+ */
 abstract class AppointmentActions {
   protected readonly http = inject(HttpClient);
   protected readonly msg = inject(NzMessageService);
   protected readonly today = todayIso();
   protected abstract reload(): Promise<void>;
+  /** The online appointment whose meeting link dialog is open. */
+  protected readonly linkFor = signal<Appointment | null>(null);
+  private linkChanged = false;
+
+  protected markLinkChanged(): void { this.linkChanged = true; }
+  protected async closeLink(): Promise<void> {
+    this.linkFor.set(null);
+    if (this.linkChanged) { this.linkChanged = false; await this.reload(); }
+  }
 
   protected isToday(a: Appointment): boolean { return a.startAt.slice(0, 10) === this.today; }
 
@@ -38,7 +52,9 @@ abstract class AppointmentActions {
 
 const ACTIONS_TEMPLATE = `
   <div class="m-actions">
-    @if (a.status === 'Confirmed' && isToday(a)) { <button nz-button nzSize="small" nzType="primary" (click)="act(a, 'check-in', 'Patient checked in; doctor notified.')">Check in</button> }
+    @if (a.status === 'Confirmed' && isToday(a) && a.consultationType === 'InPerson') { <button nz-button nzSize="small" nzType="primary" (click)="act(a, 'check-in', 'Patient checked in; doctor notified.')">Check in</button> }
+    @if (a.status === 'Confirmed' && a.consultationType === 'Online') {
+      <button nz-button nzSize="small" class="m-btn-secondary" (click)="linkFor.set(a)">{{ a.hasMeetingLink ? 'Replace link' : 'Add link' }}</button> }
     @if (a.paymentStatus === 'Pending' && a.status !== 'Cancelled' && a.status !== 'NoShow') {
       <button nz-button nzSize="small" class="m-btn-secondary" nz-popconfirm [nzPopconfirmTitle]="'Record cash payment of LKR ' + a.doctor.fee + '?'" (nzOnConfirm)="act(a, 'payments/cash', 'Cash payment recorded.')">Record payment</button> }
     @if (a.status === 'Confirmed') {
@@ -48,12 +64,31 @@ const ACTIONS_TEMPLATE = `
     }
   </div>`;
 
+/** Type badge plus link availability for confirmed online consultations (never the link itself). */
+const TYPE_CELL = `<div class="type"><m-consultation-type [type]="a.consultationType" />
+  @if (a.consultationType === 'Online' && a.status === 'Confirmed') {
+    @if (a.hasMeetingLink) { <span class="m-tag ok">Link added</span> } @else { <span class="m-tag warn">No link yet</span> } }</div>`;
+
+/** Add / replace / remove the meeting link. The server never returns the link to the Admin. */
+const LINK_MODAL = `
+  <nz-modal [nzVisible]="!!linkFor()" nzTitle="Online consultation meeting link" [nzFooter]="null" (nzOnCancel)="closeLink()">
+    <ng-container *nzModalContent>
+      @if (linkFor(); as a) {
+        <p class="m-muted">{{ a.patient.name }} with {{ a.doctor.name }} · {{ a.startAt | clinic }}</p>
+        <m-meeting-link [appointment]="a" (changed)="markLinkChanged()" />
+      }
+    </ng-container>
+  </nz-modal>`;
+
 // ---------------------------------------------------------------- Admin dashboard (today's board)
-interface AdminDash { total: number; awaitingArrival: number; checkedIn: number; completed: number; cancelled: number; unpaid: number; revenueToday: number; activeDoctors: number; patients: number; today: Appointment[]; }
+interface AdminDash {
+  total: number; awaitingArrival: number; checkedIn: number; completed: number; cancelled: number; unpaid: number; revenueToday: number;
+  activeDoctors: number; patients: number; onlineToday: number; onlineWithoutLink: number; today: Appointment[];
+}
 
 @Component({
   selector: 'm-admin-dashboard',
-  imports: [...COMMON, RouterLink, ClinicDatePipe, LkrPipe, StatusTag, EmptyState, StatCard],
+  imports: [...COMMON, RouterLink, ClinicDatePipe, LkrPipe, StatusTag, EmptyState, StatCard, NzModalModule, ConsultationTypeTag, MeetingLinkManager],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="m-head"><div><h1 class="m-page-title">Today at the Clinic</h1><p class="m-page-sub">{{ today | clinic: 'EEEE, d MMMM y' }} · arrivals, payments and check-in.</p></div>
@@ -61,23 +96,27 @@ interface AdminDash { total: number; awaitingArrival: number; checkedIn: number;
         <a nz-button class="m-btn-secondary" routerLink="/admin/patients" [queryParams]="{ create: 1 }">Register patient</a></div></div>
     <div class="m-grid">
       <m-stat icon="calendar" label="Appointments Today" [value]="d()?.total ?? '–'" />
-      <m-stat icon="user" label="Awaiting Arrival" [value]="d()?.awaitingArrival ?? '–'" />
+      <m-stat icon="user" label="Awaiting Arrival (in-person)" [value]="d()?.awaitingArrival ?? '–'" />
       <m-stat icon="check" label="Checked In / Completed" [value]="d() ? d()!.checkedIn + ' / ' + d()!.completed : '–'" />
       <m-stat icon="pulse" label="Collected Today" [value]="d() ? (d()!.revenueToday | lkr) : '–'" />
     </div>
     <section>
-      <h2 class="m-section-title">Today's Appointments <span class="m-muted small">{{ d()?.unpaid ?? 0 }} unpaid</span></h2>
+      <h2 class="m-section-title">Today's Appointments <span class="m-muted small">{{ d()?.unpaid ?? 0 }} unpaid</span>
+        @if (d()?.onlineToday) { <span class="m-muted small" data-test="online-today">· {{ d()!.onlineToday }} online
+          @if (d()!.onlineWithoutLink) { · <span class="m-tag warn">{{ d()!.onlineWithoutLink }} without a meeting link</span> }</span> }</h2>
       @if (d()?.today?.length) {
         <div class="m-card m-table-wrap"><nz-table [nzData]="d()!.today" [nzShowPagination]="false" nzSize="middle">
-          <thead><tr><th>Time</th><th>Patient</th><th>Doctor</th><th>Status</th><th>Payment</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Time</th><th>Patient</th><th>Doctor</th><th>Type</th><th>Status</th><th>Payment</th><th>Actions</th></tr></thead>
           <tbody>@for (a of d()!.today; track a.id) {
             <tr><td>{{ a.startAt | clinic: 'hh:mm a' }}</td><td>{{ a.patient.name }}<div class="m-muted small">{{ a.reference }}</div></td>
-              <td>{{ a.doctor.name }}</td><td><m-status [value]="a.status" /></td><td><m-status [value]="a.paymentStatus" /></td>
+              <td>{{ a.doctor.name }}</td><td>${TYPE_CELL}</td><td><m-status [value]="a.status" /></td><td><m-status [value]="a.paymentStatus" /></td>
               <td>${ACTIONS_TEMPLATE}</td></tr>
           }</tbody></nz-table></div>
       } @else if (d()) { <m-empty text="No appointments today." /> }
-    </section>`,
-  styles: `:host { display: contents; } .small { font-size: 13px; font-weight: 400; }`,
+    </section>
+    ${LINK_MODAL}`,
+  styles: `:host { display: contents; } .small { font-size: 13px; font-weight: 400; }
+    .type { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }`,
 })
 export class AdminDashboard extends AppointmentActions implements OnInit {
   protected readonly d = signal<AdminDash | null>(null);
@@ -88,7 +127,7 @@ export class AdminDashboard extends AppointmentActions implements OnInit {
 // ---------------------------------------------------------------- All appointments (filters)
 @Component({
   selector: 'm-admin-appointments',
-  imports: [...COMMON, RouterLink, ClinicDatePipe, StatusTag, EmptyState],
+  imports: [...COMMON, RouterLink, ClinicDatePipe, StatusTag, EmptyState, NzModalModule, ConsultationTypeTag, MeetingLinkManager],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="m-head"><div><h1 class="m-page-title">Appointments</h1><p class="m-page-sub">Search, check in, record payments, reschedule and cancel.</p></div>
@@ -104,14 +143,15 @@ export class AdminDashboard extends AppointmentActions implements OnInit {
     </div>
     @if (items().length) {
       <div class="m-card m-table-wrap"><nz-table [nzData]="items()" [nzPageSize]="15" nzSize="middle">
-        <thead><tr><th>Date &amp; time</th><th>Patient</th><th>Doctor</th><th>Status</th><th>Payment</th><th>Actions</th></tr></thead>
+        <thead><tr><th>Date &amp; time</th><th>Patient</th><th>Doctor</th><th>Type</th><th>Status</th><th>Payment</th><th>Actions</th></tr></thead>
         <tbody>@for (a of items(); track a.id) {
           <tr><td>{{ a.startAt | clinic: 'EEE d MMM · hh:mm a' }}<div class="m-muted small">{{ a.reference }} · {{ a.channel }}</div></td>
             <td>{{ a.patient.name }}<div class="m-muted small">{{ a.patient.phone }}</div></td><td>{{ a.doctor.name }}</td>
-            <td><m-status [value]="a.status" /></td><td><m-status [value]="a.paymentStatus" /></td><td>${ACTIONS_TEMPLATE}</td></tr>
+            <td>${TYPE_CELL}</td><td><m-status [value]="a.status" /></td><td><m-status [value]="a.paymentStatus" /></td><td>${ACTIONS_TEMPLATE}</td></tr>
         }</tbody></nz-table></div>
-    } @else { <m-empty text="No appointments match these filters." /> }`,
-  styles: `:host { display: contents; } .small { font-size: 12px; }
+    } @else { <m-empty text="No appointments match these filters." /> }
+    ${LINK_MODAL}`,
+  styles: `:host { display: contents; } .small { font-size: 12px; } .type { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .filters { padding: 16px; display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
     .filters label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 500; min-width: 160px; } .grow { flex: 1; }`,
 })
@@ -299,7 +339,7 @@ export class AdminDoctors implements OnInit {
     } catch (e) { this.error.set(problemMessage(e)); }
   }
   protected async resend(d: DoctorSummary): Promise<void> {
-    try { await firstValueFrom(this.http.post(`/api/doctors/${d.id}/invitations/resend`, {})); this.msg.success('Invitation sent again (simulated email).'); }
+    try { await firstValueFrom(this.http.post(`/api/doctors/${d.id}/invitations/resend`, {})); this.msg.success('Invitation sent again (simulated email). Earlier invitation links no longer work.'); }
     catch (e) { this.msg.error(problemMessage(e)); }
   }
   protected async toggle(d: DoctorSummary): Promise<void> {

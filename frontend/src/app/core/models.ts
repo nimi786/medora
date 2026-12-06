@@ -21,6 +21,18 @@ export interface Appointment {
   patient: { id: number; name: string; email: string | null; phone: string | null };
   paymentStatus: 'Paid' | 'Pending' | 'Refunded' | 'Not required'; amountPaid: number | null; paymentMethod: string | null;
   checkedInAt: string | null; cancelReason: string | null; hasMedicalRecord: boolean; canPatientChange: boolean;
+  /** Online consultation (decision D17). The meeting link itself is never part of this model. */
+  consultationType: ConsultationType; hasMeetingLink: boolean; joinOpensAt: string | null; joinClosesAt: string | null;
+}
+
+export type ConsultationType = 'InPerson' | 'Online';
+
+/** GET/PUT /api/appointments/{id}/meeting-link. `url` is filled only for the doctor; the Admin always receives null. */
+export interface MeetingLinkInfo { appointmentId: number; hasLink: boolean; host: string | null; updatedAt: string | null; url: string | null; }
+
+/** POST /api/appointments/{id}/join (patient or doctor). Kept in memory only while the join dialog is open. */
+export interface JoinInfo {
+  appointmentId: number; url: string; provider: string; opensAt: string; closesAt: string; paymentStatus: string; notice: string;
 }
 
 export interface MedicalRecord {

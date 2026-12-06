@@ -9,6 +9,7 @@ import { ClinicDatePipe, greeting, initials } from '../../core/format';
 import { problemMessage } from '../../core/http';
 import { Appointment, Specialization } from '../../core/models';
 import { StatCard, StatusTag } from '../../shared/ui/bits';
+import { ConsultationTypeTag, JoinOnline } from '../../shared/ui/consultation';
 import { Icon, MedoraIconName } from '../../shared/ui/icon';
 
 interface PatientDashboardData { firstName: string; upcoming: number; completed: number; unreadNotifications: number; nextAppointment: Appointment | null; }
@@ -16,7 +17,7 @@ interface PatientDashboardData { firstName: string; upcoming: number; completed:
 /** Patient Dashboard from design-reference/Dashboard.dc.html — every value now comes from the database. */
 @Component({
   selector: 'm-patient-dashboard',
-  imports: [RouterLink, NzButtonModule, NzPopconfirmModule, ClinicDatePipe, StatCard, StatusTag, Icon],
+  imports: [RouterLink, NzButtonModule, NzPopconfirmModule, ClinicDatePipe, StatCard, StatusTag, Icon, ConsultationTypeTag, JoinOnline],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="m-head">
@@ -40,8 +41,9 @@ interface PatientDashboardData { firstName: string; upcoming: number; completed:
             <div class="doc">{{ a.doctor.name }}</div>
             <div class="m-muted spec">{{ a.doctor.title }}</div>
             <div class="when">{{ a.startAt | clinic }}</div>
-            <div class="tags"><m-status [value]="a.status" /><span class="m-muted">Appointment ID: {{ a.reference }}</span>
-              <m-status [value]="a.paymentStatus" /></div>
+            <div class="tags"><m-status [value]="a.status" /><m-consultation-type [type]="a.consultationType" />
+              <span class="m-muted">Appointment ID: {{ a.reference }}</span><m-status [value]="a.paymentStatus" /></div>
+            @if (a.consultationType === 'Online') { <m-join-online class="online" [appointment]="a" /> }
           </div>
           <div class="m-actions">
             <a nz-button class="m-btn-secondary" routerLink="/patient/appointments" [queryParams]="{ id: a.id }">View Details</a>
@@ -84,6 +86,7 @@ interface PatientDashboardData { firstName: string; upcoming: number; completed:
     .big { width: 64px; height: 64px; font-size: 20px; }
     .info { flex: 1; min-width: 220px; } .doc { font-size: 18px; font-weight: 600; } .spec { font-size: 14px; }
     .when { margin-top: 8px; font-size: 15px; } .tags { margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .online { margin-top: 12px; }
     .specs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
   `,
 })

@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -37,11 +37,46 @@ describe('Landing page', () => {
     expect(el.textContent).not.toContain('Go to Dashboard');
   });
 
-  it('does not advertise online consultation as available before the feature exists', async () => {
-    expect(ONLINE_CONSULTATION_AVAILABLE).toBe(false);
-    const online = (await render()).querySelector('section#online') as HTMLElement;
-    expect(online.textContent).toContain('Coming soon');
-    expect(online.textContent).not.toContain('Book an Online Consultation');
+  /** Renders the online section; `serverOnline` answers GET /api/clinic/features (undefined = not answered yet). */
+  async function renderOnline(signedInAs?: 'Patient' | 'Doctor', serverOnline?: boolean | 'error'): Promise<HTMLElement> {
+    await TestBed.configureTestingModule({ imports: [Landing], providers: [provideRouter([]), ...providers] }).compileComponents();
+    if (signedInAs) TestBed.inject(AuthService).user.set({ id: '1', email: 'p@example.test', firstName: 'Amaya', lastName: 'S', role: signedInAs });
+    const fixture = TestBed.createComponent(Landing);
+    fixture.detectChanges();
+    const req = TestBed.inject(HttpTestingController).expectOne('/api/clinic/features');
+    expect(req.request.method).toBe('GET');
+    if (serverOnline === 'error') req.flush(null, { status: 503, statusText: 'Unavailable' });
+    else if (serverOnline !== undefined) req.flush({ onlineConsultation: serverOnline, onlineJoinOpensMinutesBefore: 15, onlineJoinClosesMinutesAfterEnd: 30 });
+    await fixture.whenStable(); await new Promise((r) => setTimeout(r)); fixture.detectChanges();
+    return fixture.nativeElement.querySelector('section#online') as HTMLElement;
+  }
+
+  it('advertises online consultation publicly, with no "Coming soon" and no preview label', async () => {
+    expect(ONLINE_CONSULTATION_AVAILABLE).toBe(true);
+    const online = await renderOnline(undefined, true);
+    expect(online.textContent).not.toContain('Coming soon');
+    expect(online.textContent).not.toContain('preview');
+    expect(online.textContent).toContain('Zoom');
+    // Anonymous visitors sign in first and then land in the online booking flow.
+    expect(online.querySelector('[data-test=book-online]')?.getAttribute('href')).toBe('/login?returnUrl=%2Fpatient%2Fdoctors%3Ftype%3Donline');
+  });
+
+  it('sends signed-in patients from "Book Online Consultation" to doctor search with online preselected', async () => {
+    const online = await renderOnline('Patient', true);
+    const link = online.querySelector('[data-test=book-online]');
+    expect(link?.textContent).toContain('Book Online Consultation');
+    expect(link?.getAttribute('href')).toBe('/patient/doctors?type=online');
+  });
+
+  it('follows the server switch: when online booking is off, offers an in-person visit instead', async () => {
+    const online = await renderOnline(undefined, false);
+    expect(online.querySelector('[data-test=book-online]')).toBeNull();
+    expect(online.querySelector('[data-test=online-off]')?.textContent).toContain('not available at the moment');
+    expect(online.textContent).toContain('Book an In-Person Visit');
+  });
+
+  it('keeps the button when the switch cannot be read (the booking API still enforces it)', async () => {
+    expect((await renderOnline(undefined, 'error')).querySelector('[data-test=book-online]')).not.toBeNull();
   });
 
   it('offers signed-in users their dashboard instead of Sign In / Register', async () => {

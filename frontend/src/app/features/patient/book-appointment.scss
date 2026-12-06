@@ -24,6 +24,18 @@
   .big { font-size: 18px; }
   &.sel { border: 2px solid t.$primary; background: t.$nav-active-bg; color: t.$primary-dark; }
 }
+// Consultation type choice: same tile style as the date tiles (selected = 2px primary border on the active-nav blue).
+.types { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.type {
+  display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 14px 16px; min-height: t.$control-height;
+  border: 1px solid t.$border-input; background: #fff; border-radius: t.$radius-tile; font: 14px t.$font; color: t.$text; cursor: pointer;
+  &.sel { border: 2px solid t.$primary; background: t.$nav-active-bg; }
+}
+.ic { width: 40px; height: 40px; flex: none; border-radius: t.$radius-control; background: t.$avatar-bg; color: t.$primary-dark;
+  display: inline-flex; align-items: center; justify-content: center; }
+.tx { display: flex; flex-direction: column; gap: 2px; } .tname { font-weight: 600; }
+.note { margin: 12px 0 0; }
+.online-note { margin: 0; font-size: 14px; }
 .other { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; color: t.$primary-dark; font-size: 14px; font-weight: 500; max-width: 220px; }
 
 .grp { font-weight: 600; margin-bottom: 8px; }

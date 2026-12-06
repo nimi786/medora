@@ -16,6 +16,8 @@ interface Summary {
   patientActivity: { patientId: number; patient: string; visits: number; booked: number; cancelled: number; noShow: number; lastAppointment: string }[];
   payments: { currency: string; collected: number; refunded: number; failedAttempts: number; unpaidAppointments: number; byMethod: { method: string; count: number; amount: number }[] } | null;
   byChannel: { channel: string; count: number }[];
+  /** Online consultation counts (D17). */
+  byConsultationType: { type: 'InPerson' | 'Online'; count: number; completed: number }[];
   schedules: { doctorId: number; doctor: string; day: string; start: string; end: string; slotMinutes: number }[];
 }
 
@@ -37,6 +39,7 @@ interface Summary {
       <div class="m-grid">
         <m-stat icon="calendar" label="Appointments" [value]="s.total" />
         @for (x of s.byStatus; track x.status) { @if (x.status === 'Completed' || x.status === 'Cancelled') { <m-stat [icon]="x.status === 'Completed' ? 'check' : 'activity'" [label]="label(x.status)" [value]="x.count" /> } }
+        @for (x of s.byConsultationType; track x.type) { @if (x.type === 'Online') { <m-stat icon="video" label="Online Consultations" [value]="x.count" /> } }
         @if (s.payments; as p) { <m-stat icon="pulse" label="Collected" [value]="p.collected | lkr" /> }
       </div>
 
@@ -44,6 +47,13 @@ interface Summary {
         <div class="m-card bars">@for (x of s.byStatus; track x.status) {
           <div class="bar-row"><span class="bl">{{ label(x.status) }}</span>
             <span class="bar"><span class="fill" [style.width.%]="s.total ? (x.count / s.total) * 100 : 0"></span></span><b>{{ x.count }}</b></div>
+        }</div></section>
+
+      <section><h2 class="m-section-title">Consultation type</h2>
+        <div class="m-card bars" data-test="by-type">@for (x of s.byConsultationType; track x.type) {
+          <div class="bar-row"><span class="bl">{{ x.type === 'Online' ? 'Online' : 'In-person' }}</span>
+            <span class="bar"><span class="fill" [style.width.%]="s.total ? (x.count / s.total) * 100 : 0"></span></span><b>{{ x.count }}</b></div>
+          <div class="m-muted sub">{{ x.completed }} completed</div>
         }</div></section>
 
       <section><h2 class="m-section-title">Doctors</h2>
@@ -77,6 +87,7 @@ interface Summary {
     :host { display: contents; } .pad { padding: 20px; } .f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500; }
     .dl { align-self: flex-end; } .bars { padding: 20px; display: flex; flex-direction: column; gap: 10px; }
     .bar-row { display: grid; grid-template-columns: 110px 1fr 40px; gap: 12px; align-items: center; font-size: 14px; }
+    .sub { margin: -6px 0 0 122px; font-size: 12px; }
     .bar { height: 10px; background: #F1F5F9; border-radius: 5px; overflow: hidden; } .fill { display: block; height: 100%; background: #2563EB; }
     .dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 24px; margin: 0; } dd { margin: 0; font-weight: 600; }
   `,

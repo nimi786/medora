@@ -83,16 +83,18 @@
         <span class="ic big"><m-icon name="video" [size]="28" /></span>
         <div class="grow">
           <h2 id="online-title" class="title">Online Video Consultation</h2>
-          @if (onlineAvailable) {
-            <p>Can't come to the clinic? Book an online consultation and meet your doctor by video.</p>
+          @if (onlineAvailable()) {
+            <p>Can't come to the clinic? Book an online video consultation and meet your doctor from home. Your doctor hosts
+              the meeting in Zoom and adds the link to your appointment; you join from My Appointments shortly before the start time.</p>
           } @else {
-            <p><span class="m-tag info">Coming soon</span></p>
-            <p>We are preparing online consultations for patients who cannot visit the clinic in person.
-              Online booking is not available yet. Until then, please book an in-person visit.</p>
+            <p data-test="online-off">Online consultations are not available at the moment. Please book an in-person visit.</p>
           }
         </div>
-        <a nz-button [nzType]="onlineAvailable ? 'primary' : 'default'" [class.m-btn-secondary]="!onlineAvailable" [routerLink]="bookLink()">
-          {{ onlineAvailable ? 'Book an Online Consultation' : 'Book an In-Person Visit' }}</a>
+        @if (onlineAvailable()) {
+          <a nz-button nzType="primary" data-test="book-online" [routerLink]="onlineLink().path" [queryParams]="onlineLink().query">Book Online Consultation</a>
+        } @else {
+          <a nz-button class="m-btn-secondary" [routerLink]="bookLink()">Book an In-Person Visit</a>
+        }
       </div>
     </div>
   </section>
