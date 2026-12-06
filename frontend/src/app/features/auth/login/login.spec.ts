@@ -2,6 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { en_US, provideNzI18n } from 'ng-zorro-antd/i18n';
 import { vi } from 'vitest';
 import { Login } from './login';
@@ -56,6 +57,22 @@ describe('Login', () => {
     req.flush({ id: '1', email: 'patient@example.test', firstName: 'P', lastName: 'T', role: 'Patient' });
     await fixture.whenStable();
     expect(navigate).toHaveBeenCalledWith('/patient/dashboard');
+  });
+
+  it('returns to the online booking flow requested from the landing page after sign-in', async () => {
+    await TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: 'login', component: Login }]), provideNzI18n(en_US), provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+    const harness = await RouterTestingHarness.create('/login?returnUrl=%2Fpatient%2Fdoctors%3Ftype%3Donline');
+    const el = harness.routeNativeElement!;
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    type(el, '#email', 'patient@example.test');
+    type(el, '#password', 'Example123');
+    el.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    TestBed.inject(HttpTestingController).expectOne('/api/auth/login')
+      .flush({ id: '1', email: 'patient@example.test', firstName: 'P', lastName: 'T', role: 'Patient' });
+    await harness.fixture.whenStable();
+    expect(navigate).toHaveBeenCalledWith('/patient/doctors?type=online');
   });
 
   it('shows the server message and the resend link when the email is not verified', async () => {

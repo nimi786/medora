@@ -339,7 +339,7 @@ export class AdminDoctors implements OnInit {
     } catch (e) { this.error.set(problemMessage(e)); }
   }
   protected async resend(d: DoctorSummary): Promise<void> {
-    try { await firstValueFrom(this.http.post(`/api/doctors/${d.id}/invitations/resend`, {})); this.msg.success('Invitation sent again (simulated email).'); }
+    try { await firstValueFrom(this.http.post(`/api/doctors/${d.id}/invitations/resend`, {})); this.msg.success('Invitation sent again (simulated email). Earlier invitation links no longer work.'); }
     catch (e) { this.msg.error(problemMessage(e)); }
   }
   protected async toggle(d: DoctorSummary): Promise<void> {

@@ -389,7 +389,9 @@ public static class AppointmentEndpoints
             .Where(x => x.m.PatientId == patientId).OrderByDescending(x => x.a.StartAt).ToListAsync();
         audit.Add(uid, "MedicalRecord.History", nameof(Patient), patientId.ToString());
         await db.SaveChangesAsync();
-        return Results.Ok(records.Select(x => ToRecordDto(x.m, x.a)));
+        // Continuity of care: the clinical summary of every visit is shared, but a doctor's confidential private notes
+        // are returned only to the doctor who wrote them (decision D21).
+        return Results.Ok(records.Select(x => x.a.Doctor.UserId == uid ? ToRecordDto(x.m, x.a) : ToRecordDto(x.m, x.a) with { Notes = null }));
     }
 
     // ---------- helpers ----------

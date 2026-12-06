@@ -253,6 +253,82 @@ public class WorkflowTests(MedoraApiFactory factory)
     }
 
     [Fact]
+    public async Task Two_doctors_sharing_a_patient_never_see_each_others_private_notes()
+    {
+        await using var data = new TestData(factory);
+        var (patientUser, patientId) = await data.CreateAccountAsync(Roles.Patient);
+        var (doctorAUser, doctorAId) = await data.CreateAccountAsync(Roles.Doctor);
+        var (doctorBUser, doctorBId) = await data.CreateAccountAsync(Roles.Doctor);
+        var (unrelatedUser, _) = await data.CreateAccountAsync(Roles.Doctor);
+        var (adminUser, _) = await data.CreateAccountAsync(Roles.Admin);
+
+        // Two completed visits of the same patient, one with each doctor, each with a private note (fictional text).
+        const string noteA = "Private note of doctor A (fictional)", noteB = "Private note of doctor B (fictional)";
+        int apptA, apptB;
+        await using (var db = factory.CreateDbContext())
+        {
+            // Past dates (notes cannot be saved for future visits); fresh doctors and patient, so no slot clash with other data.
+            var today = DateTime.SpecifyKind(DateTimeOffset.UtcNow.ToOffset(Colombo).Date, DateTimeKind.Unspecified);
+            var a = TestData.NewAppointment(doctorAId, patientId, new DateTimeOffset(today.AddDays(-2).AddHours(10), Colombo)); a.Status = AppointmentStatus.Completed;
+            var b = TestData.NewAppointment(doctorBId, patientId, new DateTimeOffset(today.AddDays(-1).AddHours(11), Colombo)); b.Status = AppointmentStatus.Completed;
+            db.Appointments.AddRange(a, b);
+            await db.SaveChangesAsync();
+            db.MedicalRecords.AddRange(
+                new MedicalRecord { AppointmentId = a.Id, PatientId = patientId, DoctorId = doctorAId, Diagnosis = "Diagnosis A (fictional)", Notes = noteA },
+                new MedicalRecord { AppointmentId = b.Id, PatientId = patientId, DoctorId = doctorBId, Diagnosis = "Diagnosis B (fictional)", Notes = noteB });
+            await db.SaveChangesAsync();
+            (apptA, apptB) = (a.Id, b.Id);
+        }
+
+        var doctorA = await SignedIn(factory, doctorAUser);
+        var doctorB = await SignedIn(factory, doctorBUser);
+        var patient = await SignedIn(factory, patientUser);
+        var admin = await SignedIn(factory, adminUser);
+        var unrelated = await SignedIn(factory, unrelatedUser);
+
+        // Each doctor sees the shared clinical summary of both visits, but only their own private note.
+        foreach (var (client, own, ownNote, otherNote) in new[] { (doctorA, apptA, noteA, noteB), (doctorB, apptB, noteB, noteA) })
+        {
+            var res = await client.GetAsync($"/api/patients/{patientId}/history");
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            var raw = await res.Content.ReadAsStringAsync();
+            Assert.DoesNotContain(otherNote, raw); // never in the response at all
+            var history = JsonDocument.Parse(raw).RootElement.EnumerateArray().ToList();
+            Assert.Equal(2, history.Count);
+            Assert.All(history, h => Assert.False(string.IsNullOrEmpty(h.GetProperty("diagnosis").GetString())));
+            Assert.Equal(ownNote, history.Single(h => h.GetProperty("appointmentId").GetInt32() == own).GetProperty("notes").GetString());
+            Assert.Equal(JsonValueKind.Null, history.Single(h => h.GetProperty("appointmentId").GetInt32() != own).GetProperty("notes").ValueKind);
+        }
+
+        // A doctor still reads (and keeps) the full record of their own consultation, but not another doctor's.
+        Assert.Equal(noteA, (await doctorA.GetFromJsonAsync<JsonElement>($"/api/appointments/{apptA}/medical-record")).GetProperty("notes").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await doctorA.GetAsync($"/api/appointments/{apptB}/medical-record")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await doctorB.GetAsync($"/api/appointments/{apptA}/medical-record")).StatusCode);
+
+        // The patient sees both clinical summaries, never a private note.
+        foreach (var id in new[] { apptA, apptB })
+        {
+            var raw = await (await patient.GetAsync($"/api/appointments/{id}/medical-record")).Content.ReadAsStringAsync();
+            Assert.Contains("Diagnosis", raw);
+            Assert.DoesNotContain(noteA, raw);
+            Assert.DoesNotContain(noteB, raw);
+        }
+
+        // Admins and unrelated doctors get nothing.
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync($"/api/patients/{patientId}/history")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync($"/api/appointments/{apptA}/medical-record")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await unrelated.GetAsync($"/api/patients/{patientId}/history")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await unrelated.GetAsync($"/api/appointments/{apptA}/medical-record")).StatusCode);
+
+        // Doctor A editing their own record later does not expose or overwrite doctor B's note.
+        var save = await doctorA.PutAsJsonAsync($"/api/appointments/{apptA}/medical-record", new { diagnosis = "Diagnosis A updated (fictional)", notes = noteA });
+        Assert.Equal(HttpStatusCode.OK, save.StatusCode);
+        Assert.DoesNotContain(noteB, await save.Content.ReadAsStringAsync());
+        await using (var db = factory.CreateDbContext())
+            Assert.Equal(noteB, (await db.MedicalRecords.AsNoTracking().SingleAsync(m => m.AppointmentId == apptB)).Notes);
+    }
+
+    [Fact]
     public async Task Demo_seeder_is_idempotent()
     {
         using var scope = factory.Services.CreateScope();

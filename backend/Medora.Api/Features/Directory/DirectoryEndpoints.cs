@@ -134,7 +134,8 @@ public static class DirectoryEndpoints
     private static async Task<IResult> GetDoctor(int id, ClaimsPrincipal user, MedoraDbContext db, SlotService slots)
     {
         var doc = await Doctors(db).FirstOrDefaultAsync(x => x.Id == id);
-        if (doc is null || (!doc.IsActive && !user.IsInRole(Roles.Admin))) return ApiResults.NotFound("Doctor not found.");
+        // A doctor is bookable only when both the profile and the user account are active (same rule as search and booking).
+        if (doc is null || (!(doc.IsActive && doc.User.IsActive) && !user.IsInRole(Roles.Admin))) return ApiResults.NotFound("Doctor not found.");
         var next = await slots.NextAvailableAsync(doc.Id, DateOnly.FromDateTime(slots.Now.DateTime));
         var staff = user.IsInRole(Roles.Admin);
         return Results.Ok(ToDto(doc, next, true, staff, staff && !doc.User.EmailConfirmed));
@@ -149,7 +150,7 @@ public static class DirectoryEndpoints
 
     private static async Task<IResult> GetSlots(int id, DateOnly date, MedoraDbContext db, SlotService slots)
     {
-        if (!await db.Doctors.AnyAsync(x => x.Id == id && x.IsActive)) return ApiResults.NotFound("Doctor not found.");
+        if (!await db.Doctors.AnyAsync(x => x.Id == id && x.IsActive && x.User.IsActive)) return ApiResults.NotFound("Doctor not found.");
         return Results.Ok(await slots.GetSlotsAsync(id, date));
     }
 
@@ -372,7 +373,8 @@ public static class DirectoryEndpoints
         var user = new AppUser { UserName = req.Email.Trim(), Email = req.Email.Trim(), FirstName = req.FirstName.Trim(), LastName = req.LastName.Trim(), EmailConfirmed = true };
         var created = await users.CreateAsync(user);
         if (!created.Succeeded) return ApiResults.Identity(created);
-        await users.AddToRoleAsync(user, Roles.Patient);
+        var role = await users.AddToRoleAsync(user, Roles.Patient);
+        if (!role.Succeeded) return ApiResults.Identity(role); // never keep an account without its role (transaction rolled back)
         var p = new Patient { UserId = user.Id, User = user };
         Apply(p, req);
         db.Patients.Add(p);

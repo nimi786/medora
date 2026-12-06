@@ -18,11 +18,16 @@ The team is Y. Sukirthan, M. Nimalraj and R. Savithkumar. Claude acts as a senio
   - Integration-test database: `MedoraTest`
 - Use `npm.cmd` / `npx.cmd`. Never change the PowerShell execution policy, and never require a global Angular CLI.
 
-## Roles (exactly three, never add an admin role)
-Patient, Doctor and Receptionist. The permission matrix is in `docs/architecture.md`.
+## Roles (exactly three, never add a fourth role or a superuser)
+Patient, Doctor and Admin. The permission matrix is in `docs/architecture.md`.
+- **Admin is the former Receptionist role** (decision D15, 5 Dec 2026), renamed in place by the EF migration
+  `RenameReceptionistRoleToAdmin` (same role ID). It is a rename only: Admin keeps exactly the Receptionist
+  permissions, gains no superuser rights and never sees private medical notes. The demo account email
+  `reception@medora.example` and the stored appointment channel value `Reception` are kept on purpose.
 Permissions are enforced **on the backend**: policies plus resource-ownership checks.
 - Patients can never assign themselves roles.
-- Receptionists never see confidential medical notes.
+- Admins never see confidential medical notes. A doctor's private notes go only to the doctor who wrote them: other
+  doctors of the same patient see the clinical summary only, and patients never see private notes (D21).
 - Deactivated users lose access immediately, including existing sessions (security-stamp validation).
 
 ## Security rules
@@ -33,6 +38,11 @@ Permissions are enforced **on the backend**: policies plus resource-ownership ch
 - No secrets in committed files. Dev passwords go in .NET user-secrets.
 - Use fictional demo data only. Never expose reset tokens or medical data to unauthorized users.
 - Collect no real card data. The payment gateway is **SIMULATED** and labelled as such. The same applies to email and SMS (dev adapters plus a database message log).
+- **Online consultation (D17) is external Zoom meeting-link integration only.** No embedded video, Zoom API, SDK,
+  credentials, paid service or generated links. Links are validated (HTTPS, Zoom hosts), encrypted, never returned to
+  Admin, never placed in lists, notifications, emails, reports, CSV, audit rows or logs, and deleted when the
+  consultation ends. Tests use only obviously fictional links. Opening a link is not proof of attendance.
+- Doctor invitations are single-use and expire; a resend rotates the security stamp so earlier links stop working (D19).
 
 ## Data rules
 - Prevent double booking with DB constraints **and** serializable transactions. This must block *overlapping* intervals, not just identical start times.
@@ -47,12 +57,17 @@ The four `design-reference/*.dc.html` files are the visual source of truth.
 - Font: Inter, bundled locally. Radii 8/10/12px. Controls are 44px tall.
 - Layout: sidebar 240px, header 64px, content padding 32px, max width 1100px.
 - The tokens are in `frontend/src/styles/_tokens.scss`. Reuse the shared components; never introduce new colours, gradients or layouts.
+- **Exception (approved 5 Dec 2026, decision D14):** one public landing page at `/` (`frontend/src/app/features/public/`).
+  It uses only the existing tokens, logo, icons, font and radii, with no new colours or gradients. It must not
+  advertise a feature as available until that feature is implemented and tested.
 - Fix the export bugs: the duplicated dashboard block, the mobile drawer instead of a hidden sidebar, the summary that must never be hidden, and the prefilled password.
 
 ## Working rules
 - Work one phase at a time, and stop for review at the end of each phase.
 - Do not install system-level software, download Playwright browsers, or change Windows or certificate trust without asking first.
 - **Never commit, push or publish without explicit approval.**
+  Since 5 Dec 2026 development is local-only: no Git or GitHub operations of any kind (including status, fetch,
+  branch, remote or config changes, and GitHub API calls) until the user gives separate explicit authorization.
 - Run the builds and tests before calling anything complete. Never fabricate results.
 - After each work session, update `docs/progress-tracker.md`, `docs/requirements-traceability.md`, `docs/decisions.md` and `docs/ai-usage-log.md`.
 

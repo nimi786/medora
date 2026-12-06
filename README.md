@@ -3,15 +3,36 @@
 *Be Healthy, Be Happy* — a clinic appointment system for **Ganesa Meds (Pvt) Ltd**.
 University project: The Open University of Sri Lanka, EEY4189 Software Design in Group.
 
-> **Status (3 Dec 2026): Phases 1–9 implemented and verified; team repository https://github.com/savithdev/medora (private).** Patient, Doctor and Receptionist portals work end to end against
-> SQL Server: registration with email verification, booking with double-booking protection, simulated payments,
-> check-in, consultation notes, notifications/reminders and reports. Verified results and known limitations are in
-> [`docs/progress-tracker.md`](docs/progress-tracker.md). The demonstration script is in [`docs/demo-guide.md`](docs/demo-guide.md).
+> **Status (6 Dec 2026): ready for the final demonstration on 8 Dec 2026.** Patient, Doctor and Admin portals work end
+> to end against SQL Server. Last verified by the team: **73 / 73** backend integration tests and **65 / 65** frontend
+> unit tests passed, plus manual browser checks and a real external Zoom consultation. After the final security fixes
+> the team ran the full backend suite again: **75 / 75 passed** (6 Dec; 140 / 140 automated tests in total). Details and
+> known limitations: [`docs/progress-tracker.md`](docs/progress-tracker.md). Demonstration script:
+> [`docs/demo-guide.md`](docs/demo-guide.md).
+
+## Features
+- **Public landing page** at `/`: services, three-step booking, online consultation, about, sign in / register.
+- **Patients:** registration with email verification, doctor search by name, specialization and date, booking
+  **in-person visits or online video consultations**, rescheduling and cancelling (2-hour cut-off), simulated
+  payment, notifications, reminders and consultation summaries.
+- **Doctors:** dashboard, appointments, consultation notes (encrypted), completion and no-show, own patients' history,
+  weekly schedule and leave, Zoom meeting-link management and joining online consultations, own reports.
+- **Admin** (the former Receptionist role, renamed in place): bookings for patients, cash payments, check-in for
+  in-person visits, reminders, patient and doctor accounts, **doctor invitations** (the doctor sets their own password
+  once), meeting links without ever seeing them, reports with payments and CSV export, simulated message log.
+- **Online consultation = external Zoom meeting-link integration:** the doctor creates the meeting in their own Zoom
+  account and adds the participant link; Medora validates and encrypts it and lets only the patient and the assigned
+  doctor open it during the join window. Medora does not host, embed or record video, and opening the link does not
+  prove attendance.
+- **Notifications and reminders:** in-app notifications and simulated email/SMS, automatic reminders 24 h and 2 h
+  before, online-specific wording (never containing the link).
+- **Reports:** appointments by status, doctor, channel and consultation type, patient activity, payments (Admin), CSV.
 
 | Layer | Technology |
 |---|---|
 | Frontend | Angular 21.2, TypeScript 5.9, SCSS, NG-ZORRO 21.3 (Less-themed with the Medora tokens), Inter font bundled locally |
-| Backend | ASP.NET Core 10 Web API, EF Core 10.0.15, ASP.NET Core Identity. SignalR push is planned but deferred: notifications poll every 30 s (decision T13) |
+| Backend | ASP.NET Core 10 Web API, EF Core 10.0.15, ASP.NET Core Identity, ASP.NET Data Protection. SignalR push was deferred and is not implemented: notifications poll every 30 s (decision T13) |
+| External | Zoom, only through participant links that doctors create in their own accounts (no Zoom API, SDK or credentials) |
 | Database | SQL Server **LocalDB 2019** — `MedoraDev` (development) and `MedoraTest` (integration tests), compatibility level 150 |
 | Tests | xUnit + WebApplicationFactory against real SQL Server; Vitest for Angular |
 
@@ -137,8 +158,13 @@ CLAUDE.md               Permanent project rules for AI-assisted development
 - Cookie authentication (HttpOnly, Secure, SameSite=Strict), server-side antiforgery on every POST/PUT/DELETE,
   lockout after 5 failures, rate-limited auth endpoints, confirmed email required, and immediate session revocation on
   deactivation or password reset.
-- Exactly three roles; patients can never assign themselves a role; receptionists can never read medical notes;
-  doctors see only their own patients; patients never receive the doctor's private notes.
+- Exactly three roles; patients can never assign themselves a role; Admins (formerly Receptionist) can never read medical notes;
+  doctors see only their own patients; a doctor's private notes are returned only to that doctor (never to the
+  patient, another doctor or the Admin, D21).
+- **Meeting links:** HTTPS Zoom links only, encrypted at rest, returned only to the assigned doctor (for editing) and
+  to the patient or assigned doctor when joining inside the window; never to the Admin, and never in lists,
+  notifications, emails, reports, CSV, audit rows or logs; deleted when the consultation ends (D17).
+- **Doctor invitations:** single-use, expire after 72 h, and a resend cancels earlier links (D16, D19).
 - **No overlapping appointments** for a doctor or a patient: 15-minute time blocks with unique indexes (decision T1).
 - **No overlapping doctor sessions or leave**: SQL triggers (decision T2).
 - **At most one successful payment per appointment**: filtered unique index (D4).

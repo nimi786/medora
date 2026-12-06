@@ -105,7 +105,7 @@ while ((Get-Date) -lt $deadline) {
     if ($api.HasExited -or $web.HasExited) { break }
     try {
         $r = Invoke-WebRequest -Uri "$WebUrl/api/health" -UseBasicParsing -TimeoutSec 5
-        if ($r.StatusCode -eq 200) { $ready = $true; break }
+        if ($r.StatusCode -eq 200) { $ready = $true; $healthBody = $r.Content; break }
         $last = "HTTP $($r.StatusCode)"
     } catch {
         $last = $_.Exception.Message
@@ -123,6 +123,13 @@ if (-not $ready) {
 }
 
 Write-Ok 'Web app, API and database are all responding'
+# The API reports "Degraded" when MedoraDev is missing migrations (for example after pulling new code).
+try {
+    $pending = [int](($healthBody | ConvertFrom-Json).database.pendingMigrations)
+    if ($pending -gt 0) {
+        Write-Warn2 "MedoraDev is missing $pending database migration(s). Run .\scripts\stop.ps1, back up MedoraDev, then .\scripts\setup.ps1 (it only applies migrations; it never drops data)."
+    }
+} catch { }
 Write-Host ''
 Write-Host "Medora is running:  $WebUrl" -ForegroundColor Green
 Write-Info "Development mailbox (verification / reset links): $WebUrl/dev/mailbox"

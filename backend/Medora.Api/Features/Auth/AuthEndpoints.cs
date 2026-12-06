@@ -100,7 +100,8 @@ public static class AuthEndpoints
         var created = await users.CreateAsync(user, req.Password);
         if (!created.Succeeded) return ApiResults.Identity(created);
         // The role is ALWAYS assigned by the server. The request has no role field at all.
-        await users.AddToRoleAsync(user, Roles.Patient);
+        var role = await users.AddToRoleAsync(user, Roles.Patient);
+        if (!role.Succeeded) return ApiResults.Identity(role); // never keep an account without its role (transaction rolled back)
         db.Patients.Add(new Patient { UserId = user.Id });
         await db.SaveChangesAsync();
         await tx.CommitAsync();

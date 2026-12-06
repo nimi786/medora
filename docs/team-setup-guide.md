@@ -167,6 +167,15 @@ Stop Medora:
 .\scripts\stop.ps1
 ```
 
+### Updating an existing installation (new code with new migrations)
+After you receive new code, run `.\scripts\stop.ps1`, back up `MedoraDev` (section 6), then `.\scripts\setup.ps1`.
+Setup applies only the migrations your database does not have yet (for example `RenameReceptionistRoleToAdmin` and
+`AddOnlineConsultation`) and never drops data. If you forget, `start.ps1` warns *"MedoraDev is missing N database
+migration(s)"* and `/status` shows **Degraded**.
+
+The final application has three migrations, applied in order by `setup.ps1` on a fresh install:
+`InitialSchema` → `RenameReceptionistRoleToAdmin` → `AddOnlineConsultation`.
+
 `stop.ps1` stops only Medora's own processes:
 - the two windows `start.ps1` opened, checked by process id, name, a random run id and the exact start time;
 - any process on port 7149 or 4200 whose command line contains *this* repository's folder.
@@ -232,6 +241,29 @@ None of this is in the repository, and none of it may be committed or shared:
 and intended. A database is only readable with the keys from the same PC, so never copy database files between
 members without the matching key folder. Each member seeds their own fictional demo data instead.
 
+### Safe backup (before applying new migrations, and before the demonstration)
+A database backup is useless without the matching keys (NIC, clinical notes and meeting links would be unreadable),
+so always back up **both**. Run `.\scripts\stop.ps1` first, then in a normal PowerShell window:
+
+```powershell
+$dir = "$env:USERPROFILE\MedoraBackup\$(Get-Date -Format yyyyMMdd-HHmm)"; New-Item -ItemType Directory -Force $dir | Out-Null
+```
+```powershell
+$c = New-Object System.Data.SqlClient.SqlConnection 'Server=(localdb)\MSSQLLocalDB;Database=master;Integrated Security=True'; $c.Open(); $q = $c.CreateCommand(); $q.CommandTimeout = 300; $q.CommandText = "BACKUP DATABASE [MedoraDev] TO DISK = N'$dir\MedoraDev.bak' WITH COPY_ONLY, INIT"; [void]$q.ExecuteNonQuery(); $c.Close()
+```
+```powershell
+Copy-Item -Recurse "$env:LOCALAPPDATA\Medora\keys" "$dir\keys"
+```
+Optional, the demo password (user-secrets). You can also simply remember it, or set a new one later with
+`dotnet user-secrets set` (existing demo accounts keep the password they were created with):
+```powershell
+Copy-Item -Recurse "$env:APPDATA\Microsoft\UserSecrets\medora-api-dev" "$dir\user-secrets"
+```
+
+`BACKUP … WITH COPY_ONLY` only reads the database; it changes nothing. Keep the backup folder on your own PC or
+private storage. It contains encryption keys: **never** put it in the repository, a shared drive or a chat.
+Restoring is a deliberate team decision (it replaces data), so it is not automated here.
+
 ## 7. LocalDB and AppData redirection (read this once)
 
 **What happened (2 Dec 2026).** Medora was first set up from inside the **Claude desktop app**. The app is installed as
@@ -292,6 +324,9 @@ anything.
 | `Cannot open database "MedoraDev"` | The database isn't created or attached in *this* LocalDB instance. Run `.\scripts\setup.ps1` from a normal terminal; read its message if it finds an orphaned file. |
 | `Demo data not seeded` warning | No demo password in user-secrets. Run `.\scripts\setup.ps1`. |
 | Can't sign in with the demo password | Demo accounts keep the password they were created with. Use the password you chose the first time (`dotnet user-secrets list --project backend/Medora.Api`). |
+| `MedoraDev is missing N database migration(s)` (from `start.ps1`), or `/status` says Degraded | You have new code but an older database. Run `.\scripts\stop.ps1`, back up `MedoraDev`, then `.\scripts\setup.ps1`. |
+| Online consultation: "Join" says it is too early / the time has passed | Joining is allowed from 15 minutes before the start until 30 minutes after the end (Sri Lanka time). Book a slot that starts soon for a live test. |
+| Online consultation: the meeting link is rejected | Only `https://` Zoom participant links on `zoom.us` (or a subdomain such as `us05web.zoom.us`) with a normal `/j/<meeting number>` path are accepted. |
 | `Already in use: port 7149 / 4200` | Medora is already running. Run `.\scripts\stop.ps1`. |
 | `npm ci` fails with `EPERM` / file locked | A `npm start` window is still running. Stop it and try again. |
 | "The server could not be reached" in the app | The API window closed or crashed. Read its window, then run `start.ps1` again. |
@@ -310,6 +345,7 @@ Record the result in your pull request (see [`github-workflow.md`](github-workfl
 5. [ ] `.\scripts\start.ps1` opens http://localhost:4200. http://localhost:4200/status (after signing in as any role) says **Healthy**, `MedoraDev`, compatibility level **150**, pending migrations **0**.
 6. [ ] Sign in as `reception@medora.example`, `kasun.fernando@medora.example` and `nimal.raj@medora.example` with your demo password.
 7. [ ] Register a new fictional patient → open http://localhost:4200/dev/mailbox → verify → sign in → book a slot later today → pay (simulated).
-8. [ ] Receptionist: record payment / check in. Doctor: save notes and complete. Patient: sees Completed and the consultation summary.
+8. [ ] Admin: record payment / check in. Doctor: save notes and complete. Patient: sees Completed and the consultation summary.
+8a. [ ] Landing page `/` shows **Book Online Consultation**. Book an **online** consultation; the doctor adds a Zoom participant link; patient and doctor see **Join Online Consultation** inside the join window; the Admin sees "Link added" but never the link, and has no Join or Check in for it.
 9. [ ] Run `.\scripts\stop.ps1`, then `.\scripts\start.ps1` again: no duplicated demo data, and the earlier booking is still there.
 10. [ ] `git status` is still clean: no database, key, secret or `.medora-run` file appears.

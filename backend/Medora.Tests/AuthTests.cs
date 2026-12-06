@@ -524,6 +524,25 @@ public partial class AuthTests(MedoraApiFactory factory)
     }
 
     [Fact]
+    public async Task Deactivated_doctor_accounts_are_not_offered_to_patients_for_booking()
+    {
+        // Phase 7: search and booking already required an active user account; the profile and slot endpoints now agree.
+        await using var data = new TestData(factory);
+        var (admin, _) = await data.CreateAccountAsync(Roles.Admin);
+        var (patient, _) = await data.CreateAccountAsync(Roles.Patient);
+        var (doctor, doctorId) = await data.CreateAccountAsync(Roles.Doctor, withAllDaySessions: true);
+        var staff = await SignedInAsync(factory, admin);
+        var p = await SignedInAsync(factory, patient);
+        var date = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd");
+        Assert.Equal(HttpStatusCode.OK, (await p.GetAsync($"/api/doctors/{doctorId}/slots?date={date}")).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await staff.PostAsync($"/api/users/{doctor.Id}/deactivate", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await p.GetAsync($"/api/doctors/{doctorId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await p.GetAsync($"/api/doctors/{doctorId}/slots?date={date}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await staff.GetAsync($"/api/doctors/{doctorId}")).StatusCode); // the Admin still manages it
+    }
+
+    [Fact]
     public async Task Admin_cannot_deactivate_admins_and_patients_cannot_manage_users()
     {
         await using var data = new TestData(factory);
