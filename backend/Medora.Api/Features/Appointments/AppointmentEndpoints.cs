@@ -19,6 +19,9 @@ public class BookRequest
     [MaxLength(500)] public string? Reason { get; set; }
     /// <summary>Admin only: the patient being booked for. Ignored for patients.</summary>
     public int? PatientId { get; set; }
+    /// <summary>"InPerson" (default when omitted) or "Online" (external Zoom meeting link, decision D17).</summary>
+    [RegularExpression("^(InPerson|Online)$", ErrorMessage = "Consultation type must be InPerson or Online.")]
+    public string? ConsultationType { get; set; }
 }
 public class CancelRequest { [MaxLength(500)] public string? Reason { get; set; } }
 public class RescheduleRequest { public DateTimeOffset StartAt { get; set; } }
@@ -38,7 +41,9 @@ public record DoctorRef(int Id, string Name, string Specialization, string Title
 public record AppointmentDto(
     int Id, string Reference, string Status, DateTimeOffset StartAt, DateTimeOffset EndAt, string? Reason, string Channel,
     DoctorRef Doctor, PersonRef Patient, string PaymentStatus, decimal? AmountPaid, string? PaymentMethod,
-    DateTimeOffset? CheckedInAt, string? CancelReason, bool HasMedicalRecord, bool CanPatientChange);
+    DateTimeOffset? CheckedInAt, string? CancelReason, bool HasMedicalRecord, bool CanPatientChange,
+    // Online consultation (D17). The meeting link itself is NEVER part of this DTO; only whether one exists.
+    string ConsultationType, bool HasMeetingLink, DateTimeOffset? JoinOpensAt, DateTimeOffset? JoinClosesAt);
 public record MedicalRecordDto(int Id, int AppointmentId, string? Complaint, string? Diagnosis, string? Treatment,
     string? Prescription, string? Notes, DateOnly? FollowUpDate, DateTime UpdatedAtUtc, string DoctorName, DateTimeOffset AppointmentAt);
 
@@ -132,6 +137,9 @@ public static class AppointmentEndpoints
 
         var doctor = await db.Doctors.Include(d => d.User).Include(d => d.Specialization).FirstOrDefaultAsync(d => d.Id == req.DoctorId);
         if (doctor is null || !doctor.IsActive || !doctor.User.IsActive) return ApiResults.Validation("doctorId", "This doctor is not available for booking.");
+        var type = req.ConsultationType == nameof(ConsultationType.Online) ? ConsultationType.Online : ConsultationType.InPerson;
+        if (type == ConsultationType.Online && !clinic.Value.OnlineConsultationEnabled)
+            return ApiResults.Conflict("Online consultations are not available at the moment. Please book an in-person visit.");
 
         // Serializable transaction + unique time-block indexes = no double booking, even under concurrency.
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
@@ -142,16 +150,18 @@ public static class AppointmentEndpoints
         {
             Reference = NewReference(), PatientId = patient.Id, DoctorId = doctor.Id, StartAt = slot.StartAt, EndAt = slot.EndAt,
             Reason = req.Reason?.Trim(), Channel = isAdmin ? BookingChannel.Reception : BookingChannel.Online,
-            BookedByUserId = user.UserId(), Status = AppointmentStatus.Confirmed,
+            ConsultationType = type, BookedByUserId = user.UserId(), Status = AppointmentStatus.Confirmed,
         };
-        appt.OccupyTimeBlocks();
-        appt.StatusHistory.Add(new AppointmentStatusChange { ToStatus = AppointmentStatus.Confirmed, ChangedByUserId = user.UserId(), Note = "Booked" });
+        appt.OccupyTimeBlocks(); // online consultations occupy the doctor's time exactly like in-person visits
+        appt.StatusHistory.Add(new AppointmentStatusChange { ToStatus = AppointmentStatus.Confirmed, ChangedByUserId = user.UserId(), Note = type == ConsultationType.Online ? "Booked (online consultation)" : "Booked" });
         db.Appointments.Add(appt);
         var when = ClinicTime.Format(appt.StartAt);
+        var kind = type == ConsultationType.Online ? "online consultation" : "appointment";
         notify.Add(patient.UserId, "AppointmentConfirmed", "Appointment confirmed",
-            $"Your appointment {appt.Reference} with Dr. {doctor.User.FirstName} {doctor.User.LastName} is confirmed for {when}.");
-        notify.Add(doctor.UserId, "AppointmentBooked", "New appointment",
-            $"{patient.User.FirstName} {patient.User.LastName} booked {when} ({appt.Reference}).");
+            $"Your {kind} {appt.Reference} with Dr. {doctor.User.FirstName} {doctor.User.LastName} is confirmed for {when}.");
+        notify.Add(doctor.UserId, "AppointmentBooked", type == ConsultationType.Online ? "New online consultation" : "New appointment",
+            $"{patient.User.FirstName} {patient.User.LastName} booked {when} ({appt.Reference})."
+            + (type == ConsultationType.Online ? " Please add the Zoom meeting link." : ""));
         try
         {
             await db.SaveChangesAsync();
@@ -165,7 +175,10 @@ public static class AppointmentEndpoints
         }
 
         await email.SendAsync(new EmailMessage(patient.User.Email!, $"Appointment confirmed – {appt.Reference}",
-            $"Dear {patient.User.FirstName}, your appointment with Dr. {doctor.User.FirstName} {doctor.User.LastName} is confirmed for {when}. Consultation fee: LKR {doctor.ConsultationFee:N2}.",
+            $"Dear {patient.User.FirstName}, your {kind} with Dr. {doctor.User.FirstName} {doctor.User.LastName} is confirmed for {when}. Consultation fee: LKR {doctor.ConsultationFee:N2}."
+            + (type == ConsultationType.Online
+                ? $" This is an online consultation through an external Zoom meeting. Sign in to Medora and open the appointment to join, from {clinic.Value.OnlineJoinOpensMinutesBefore} minutes before the start time."
+                : ""),
             AppointmentId: appt.Id));
         var created = await WithDetails(db).AsNoTracking().FirstAsync(a => a.Id == appt.Id);
         return Results.Created($"/api/appointments/{appt.Id}", ToDto(created, false, slots.Now, clinic.Value));
@@ -212,6 +225,7 @@ public static class AppointmentEndpoints
         Transition(a, AppointmentStatus.Cancelled, user.UserId(), byClinic ? "Cancelled by clinic" : "Cancelled by patient");
         a.CancelReason = string.IsNullOrWhiteSpace(req.Reason) ? (byClinic ? "Cancelled by clinic" : "Cancelled by patient") : req.Reason.Trim();
         db.AppointmentTimeBlocks.RemoveRange(a.TimeBlocks); // frees the slot
+        await OnlineConsultationEndpoints.RemoveLinkAsync(db, a); // a cancelled consultation keeps no meeting link
         // Simulated refund rule (D4): any successful payment is refunded when the appointment is cancelled
         // (patients can only cancel before the cut-off; clinic cancellations are always refunded).
         var refunded = false;
@@ -231,6 +245,7 @@ public static class AppointmentEndpoints
         var a = await WithDetails(db).FirstOrDefaultAsync(x => x.Id == id);
         if (a is null) return ApiResults.NotFound("Appointment not found.");
         if (a.Status != AppointmentStatus.Confirmed) return ApiResults.Conflict("Only confirmed appointments can be checked in.");
+        if (a.ConsultationType == ConsultationType.Online) return ApiResults.Conflict("Online consultations do not need check-in.");
         if (DateOnly.FromDateTime(ClinicTime.ToClinic(a.StartAt).DateTime) != DateOnly.FromDateTime(slots.Now.DateTime))
             return ApiResults.Conflict("Patients can only be checked in on the day of their appointment.");
         Transition(a, AppointmentStatus.CheckedIn, user.UserId(), "Patient checked in at reception");
@@ -248,6 +263,7 @@ public static class AppointmentEndpoints
         if (a.Status != AppointmentStatus.Confirmed) return ApiResults.Conflict("Only confirmed appointments can be marked as no-show.");
         if (a.StartAt > slots.Now) return ApiResults.Conflict("An appointment cannot be marked as no-show before it starts.");
         Transition(a, AppointmentStatus.NoShow, user.UserId(), "Marked as no-show");
+        await OnlineConsultationEndpoints.RemoveLinkAsync(db, a);
         await db.SaveChangesAsync();
         return Results.Ok(ToDto(a, false, slots.Now, clinic.Value));
     }
@@ -261,18 +277,19 @@ public static class AppointmentEndpoints
         var hasRecord = await db.MedicalRecords.AnyAsync(m => m.AppointmentId == id);
         if (!hasRecord) return ApiResults.Conflict("Please save the consultation notes before completing the appointment.");
         Transition(a, AppointmentStatus.Completed, user.UserId(), "Consultation completed");
+        await OnlineConsultationEndpoints.RemoveLinkAsync(db, a); // the meeting is over: the link is no longer kept
         notify.Add(a.Patient.UserId, "AppointmentCompleted", "Consultation completed",
             $"Your consultation with Dr. {a.Doctor.User.FirstName} {a.Doctor.User.LastName} ({a.Reference}) is complete.", a.Id);
         await db.SaveChangesAsync();
         return Results.Ok(ToDto(a, true, slots.Now, clinic.Value));
     }
 
-    private static async Task<IResult> SendReminder(int id, MedoraDbContext db, IEmailSender email, ISmsSender sms, NotificationService notify)
+    private static async Task<IResult> SendReminder(int id, MedoraDbContext db, IEmailSender email, ISmsSender sms, NotificationService notify, IOptions<ClinicOptions> clinic)
     {
         var a = await WithDetails(db).FirstOrDefaultAsync(x => x.Id == id);
         if (a is null) return ApiResults.NotFound("Appointment not found.");
         if (a.Status != AppointmentStatus.Confirmed) return ApiResults.Conflict("Reminders can only be sent for confirmed appointments.");
-        var text = Reminders.Text(a);
+        var text = Reminders.Text(a, clinic.Value);
         notify.Add(a.Patient.UserId, "AppointmentReminder", "Appointment reminder", text, a.Id);
         await db.SaveChangesAsync();
         await email.SendAsync(new EmailMessage(a.Patient.User.Email!, $"Reminder – {a.Reference}", text, AppointmentId: a.Id));
@@ -394,13 +411,17 @@ public static class AppointmentEndpoints
         var refunded = a.Payments.FirstOrDefault(p => p.Status == PaymentStatus.Refunded);
         var paymentStatus = paid is not null ? "Paid" : refunded is not null ? "Refunded" : a.Status == AppointmentStatus.Cancelled ? "Not required" : "Pending";
         var shown = paid ?? refunded;
+        var online = a.ConsultationType == ConsultationType.Online;
+        var window = OnlineConsultationEndpoints.JoinWindow(a, o);
         return new AppointmentDto(a.Id, a.Reference, a.Status.ToString(), ClinicTime.ToClinic(a.StartAt), ClinicTime.ToClinic(a.EndAt), a.Reason,
             a.Channel.ToString(),
             new DoctorRef(a.DoctorId, $"Dr. {a.Doctor.User.FirstName} {a.Doctor.User.LastName}", a.Doctor.Specialization.Name,
                 a.Doctor.Specialization.PractitionerTitle, a.Doctor.ConsultationFee),
             new PersonRef(a.PatientId, $"{a.Patient.User.FirstName} {a.Patient.User.LastName}", a.Patient.User.Email, a.Patient.User.PhoneNumber),
             paymentStatus, shown?.Amount, shown?.Method.ToString(), a.CheckedInAt is { } c ? ClinicTime.ToClinic(c) : null, a.CancelReason, hasRecord,
-            PatientMayChange(a, now, o));
+            PatientMayChange(a, now, o),
+            a.ConsultationType.ToString(), a.MeetingLinkUpdatedAtUtc is not null,
+            online ? window.opens : null, online ? window.closes : null);
     }
 
     private static MedicalRecordDto ToRecordDto(MedicalRecord r, Appointment a) => new(r.Id, r.AppointmentId, r.Complaint, r.Diagnosis,
@@ -410,6 +431,8 @@ public static class AppointmentEndpoints
 
 public static class Reminders
 {
-    public static string Text(Appointment a) =>
-        $"Reminder: your appointment {a.Reference} with Dr. {a.Doctor.User.FirstName} {a.Doctor.User.LastName} is on {ClinicTime.Format(a.StartAt)}. Please arrive 10 minutes early. – Medora, Ganesa Meds";
+    /// <summary>Reminder text. For online consultations it explains how to join but never contains the meeting link.</summary>
+    public static string Text(Appointment a, ClinicOptions o) => a.ConsultationType == ConsultationType.Online
+        ? $"Reminder: your online consultation {a.Reference} with Dr. {a.Doctor.User.FirstName} {a.Doctor.User.LastName} is on {ClinicTime.Format(a.StartAt)}. Sign in to Medora and open the appointment to join the Zoom meeting from {o.OnlineJoinOpensMinutesBefore} minutes before. – Medora, Ganesa Meds"
+        : $"Reminder: your appointment {a.Reference} with Dr. {a.Doctor.User.FirstName} {a.Doctor.User.LastName} is on {ClinicTime.Format(a.StartAt)}. Please arrive 10 minutes early. – Medora, Ganesa Meds";
 }

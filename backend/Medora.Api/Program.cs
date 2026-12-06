@@ -167,6 +167,7 @@ api.AddEndpointFilter(async (ctx, next) =>
 api.MapHealthEndpoints();
 api.MapAuthEndpoints();
 api.MapAppointmentEndpoints();
+api.MapOnlineConsultationEndpoints();
 api.MapDirectoryEndpoints();
 api.MapOperationsEndpoints();
 

@@ -99,6 +99,8 @@ public static class OperationsEndpoints
             doctorId = doctor.Id, firstName = doctor.User.FirstName, lastName = doctor.User.LastName, specialization = doctor.Specialization.Name,
             todayTotal = today.Count, waiting = today.Count(a => a.Status == AppointmentStatus.CheckedIn),
             completed = today.Count(a => a.Status == AppointmentStatus.Completed), upcomingWeek,
+            onlineToday = today.Count(a => a.ConsultationType == ConsultationType.Online && a.Status != AppointmentStatus.Cancelled),
+            onlineWithoutLink = today.Count(a => a.ConsultationType == ConsultationType.Online && a.Status == AppointmentStatus.Confirmed && a.MeetingLinkUpdatedAtUtc == null),
             unreadNotifications = await db.Notifications.CountAsync(x => x.UserId == uid && !x.IsRead),
             today = today.Select(a => AppointmentEndpoints.ToDto(a, withRecords.Contains(a.Id), now, clinic.Value)),
         });
@@ -115,7 +117,10 @@ public static class OperationsEndpoints
         {
             clinicTime = now,
             total = today.Count(a => a.Status != AppointmentStatus.Cancelled),
-            awaitingArrival = today.Count(a => a.Status == AppointmentStatus.Confirmed),
+            // Online consultations never arrive at the desk, so they are counted separately (D17).
+            awaitingArrival = today.Count(a => a.Status == AppointmentStatus.Confirmed && a.ConsultationType == ConsultationType.InPerson),
+            onlineToday = today.Count(a => a.ConsultationType == ConsultationType.Online && a.Status != AppointmentStatus.Cancelled),
+            onlineWithoutLink = today.Count(a => a.ConsultationType == ConsultationType.Online && a.Status == AppointmentStatus.Confirmed && a.MeetingLinkUpdatedAtUtc == null),
             checkedIn = today.Count(a => a.Status == AppointmentStatus.CheckedIn),
             completed = today.Count(a => a.Status == AppointmentStatus.Completed),
             cancelled = today.Count(a => a.Status == AppointmentStatus.Cancelled),
@@ -143,7 +148,7 @@ public static class OperationsEndpoints
         var appts = await q.Select(a => new
         {
             a.Status, a.DoctorId, Doctor = "Dr. " + a.Doctor.User.FirstName + " " + a.Doctor.User.LastName, Specialization = a.Doctor.Specialization.Name,
-            a.PatientId, Patient = a.Patient.User.FirstName + " " + a.Patient.User.LastName, a.StartAt, a.Channel,
+            a.PatientId, Patient = a.Patient.User.FirstName + " " + a.Patient.User.LastName, a.StartAt, a.Channel, a.ConsultationType,
             Payments = a.Payments.Select(p => new { p.Status, p.Method, p.Amount }).ToList(),
         }).ToListAsync();
 
@@ -182,6 +187,11 @@ public static class OperationsEndpoints
         {
             from = f, to = t.AddDays(-1), total = appts.Count, byStatus, byDoctor, patientActivity, payments = paymentSummary,
             byChannel = appts.GroupBy(a => a.Channel).Select(g => new { channel = g.Key.ToString(), count = g.Count() }),
+            byConsultationType = Enum.GetValues<ConsultationType>().Select(c => new
+            {
+                type = c.ToString(), count = appts.Count(a => a.ConsultationType == c),
+                completed = appts.Count(a => a.ConsultationType == c && a.Status == AppointmentStatus.Completed),
+            }),
             schedules = sessions.OrderBy(s => s.Doctor).ThenBy(s => s.DayOfWeek).ThenBy(s => s.StartTime)
                 .Select(s => new { s.DoctorId, s.Doctor, day = s.DayOfWeek.ToString(), start = s.StartTime.ToString("HH:mm"), end = s.EndTime.ToString("HH:mm"), s.SlotMinutes }),
         });
@@ -192,14 +202,15 @@ public static class OperationsEndpoints
         var (f, t) = Range(from, to, slots);
         var rows = await AppointmentEndpoints.WithDetails(db).AsNoTracking().Where(a => a.StartAt >= f && a.StartAt < t).VisibleTo(user)
             .OrderBy(a => a.StartAt).ToListAsync();
-        var sb = new StringBuilder("Reference,Date,Time,Doctor,Specialization,Patient,Status,Channel,Payment,AmountLKR\r\n");
+        // The consultation type is exported; meeting links never are (D17).
+        var sb = new StringBuilder("Reference,Date,Time,Doctor,Specialization,Patient,Status,Channel,ConsultationType,Payment,AmountLKR\r\n");
         foreach (var a in rows)
         {
             var local = ClinicTime.ToClinic(a.StartAt);
             var paid = a.Payments.FirstOrDefault(p => p.Status == PaymentStatus.Succeeded);
             sb.AppendJoin(',', Csv(a.Reference), local.ToString("yyyy-MM-dd"), local.ToString("HH:mm"),
                 Csv($"Dr. {a.Doctor.User.FirstName} {a.Doctor.User.LastName}"), Csv(a.Doctor.Specialization.Name),
-                Csv($"{a.Patient.User.FirstName} {a.Patient.User.LastName}"), a.Status, a.Channel,
+                Csv($"{a.Patient.User.FirstName} {a.Patient.User.LastName}"), a.Status, a.Channel, a.ConsultationType,
                 paid is null ? "Pending" : paid.Method.ToString(), paid?.Amount.ToString("0.00", CultureInfo.InvariantCulture) ?? "");
             sb.Append("\r\n");
         }

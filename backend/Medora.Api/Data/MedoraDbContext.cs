@@ -18,6 +18,7 @@ public class MedoraDbContext(DbContextOptions<MedoraDbContext> options, IDataPro
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<AppointmentTimeBlock> AppointmentTimeBlocks => Set<AppointmentTimeBlock>();
     public DbSet<AppointmentStatusChange> AppointmentStatusHistory => Set<AppointmentStatusChange>();
+    public DbSet<AppointmentMeetingLink> AppointmentMeetingLinks => Set<AppointmentMeetingLink>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<MedicalRecord> MedicalRecords => Set<MedicalRecord>();
     public DbSet<Notification> Notifications => Set<Notification>();
@@ -115,6 +116,8 @@ public class MedoraDbContext(DbContextOptions<MedoraDbContext> options, IDataPro
             e.Property(x => x.CheckedInAt).HasColumnType("datetimeoffset(0)");
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Channel).HasConversion<string>().HasMaxLength(20);
+            // Existing rows become 'InPerson' through the migration's column default (decision D17).
+            e.Property(x => x.ConsultationType).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Reason).HasMaxLength(500);
             e.Property(x => x.CancelReason).HasMaxLength(500);
             e.Property(x => x.RowVersion).IsRowVersion();
@@ -133,7 +136,22 @@ public class MedoraDbContext(DbContextOptions<MedoraDbContext> options, IDataPro
                     "DATEPART(minute, [EndAt]) % 15 = 0 AND DATEPART(second, [EndAt]) = 0");
                 t.HasCheckConstraint("CK_Appointments_Status",
                     "[Status] IN ('Confirmed','CheckedIn','Completed','Cancelled','NoShow')");
+                t.HasCheckConstraint("CK_Appointments_ConsultationType", "[ConsultationType] IN ('InPerson','Online')");
+                // Online consultations never use physical check-in (decision D17).
+                t.HasCheckConstraint("CK_Appointments_OnlineNoCheckIn",
+                    "[ConsultationType] = 'InPerson' OR ([Status] <> 'CheckedIn' AND [CheckedInAt] IS NULL)");
             });
+        });
+
+        // External meeting link (decision D17): encrypted at rest, one per appointment, removed with the appointment.
+        // Deliberately no navigation from Appointment, so appointment queries can never load it by accident.
+        b.Entity<AppointmentMeetingLink>(e =>
+        {
+            e.ToTable("AppointmentMeetingLinks");
+            e.HasKey(x => x.AppointmentId);
+            e.Property(x => x.AppointmentId).ValueGeneratedNever();
+            e.Property(x => x.Url).HasConversion((ValueConverter)encrypted).HasMaxLength(2000).IsRequired();
+            e.HasOne<Appointment>().WithOne().HasForeignKey<AppointmentMeetingLink>(x => x.AppointmentId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Decision T1: one row per 15-minute block of every *active* appointment.

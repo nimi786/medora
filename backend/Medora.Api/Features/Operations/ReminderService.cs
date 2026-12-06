@@ -45,7 +45,7 @@ public class ReminderService(IServiceScopeFactory scopes, IOptions<ClinicOptions
             {
                 var key = $"appt:{a.Id}:{hours}h";
                 if (await db.OutboundMessages.AnyAsync(m => m.ReminderKey == key + ":email", ct)) continue;
-                var text = Reminders.Text(a);
+                var text = Reminders.Text(a, clinic.Value);
                 try
                 {
                     db.Notifications.Add(new Notification { UserId = a.Patient.UserId, Type = "AppointmentReminder", Title = "Appointment reminder", Message = text, AppointmentId = a.Id });

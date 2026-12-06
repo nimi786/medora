@@ -16,6 +16,11 @@ public static class Roles
 public enum AppointmentStatus { Confirmed, CheckedIn, Completed, Cancelled, NoShow }
 /// <summary>How an appointment was booked. "Reception" (booked at the clinic desk by an Admin) is a stored value and is kept unchanged (decision D15).</summary>
 public enum BookingChannel { Online, Reception }
+/// <summary>
+/// How the consultation takes place (decision D17). Existing appointments are InPerson. Online means an EXTERNAL Zoom
+/// meeting link entered by the assigned doctor or an Admin — Medora does not host or embed video.
+/// </summary>
+public enum ConsultationType { InPerson, Online }
 public enum PaymentStatus { Pending, Succeeded, Failed, Cancelled, Refunded }
 public enum PaymentMethod { SimulatedCard, Cash }
 public enum MessageChannel { Email, Sms }
@@ -106,6 +111,12 @@ public class Appointment
     public AppointmentStatus Status { get; set; } = AppointmentStatus.Confirmed;
     public string? Reason { get; set; }
     public BookingChannel Channel { get; set; }
+    public ConsultationType ConsultationType { get; set; } = ConsultationType.InPerson;
+    /// <summary>
+    /// When the external meeting link was last set (null = no link). Non-sensitive metadata only: the link itself is
+    /// stored encrypted in <see cref="AppointmentMeetingLink"/>, which list and report queries never load.
+    /// </summary>
+    public DateTime? MeetingLinkUpdatedAtUtc { get; set; }
     public Guid BookedByUserId { get; set; }
     public int? RescheduledFromId { get; set; }
     public Appointment? RescheduledFrom { get; set; }
@@ -130,6 +141,20 @@ public class Appointment
         for (var t = StartAt; t < EndAt; t = t.AddMinutes(BlockMinutes))
             TimeBlocks.Add(new AppointmentTimeBlock { DoctorId = DoctorId, PatientId = PatientId, BlockStart = t });
     }
+}
+
+/// <summary>
+/// The external Zoom meeting link of one online appointment (decision D17). The URL is encrypted at rest and is only
+/// returned to the patient and the assigned doctor through the join endpoint during the join window (and to the
+/// assigned doctor for editing). It never appears in lists, reports, CSV exports, notifications, emails or logs.
+/// It is deleted when the appointment is completed, cancelled or marked as no-show (data minimisation).
+/// </summary>
+public class AppointmentMeetingLink
+{
+    public int AppointmentId { get; set; }
+    public string Url { get; set; } = "";
+    public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+    public Guid UpdatedByUserId { get; set; }
 }
 
 public class AppointmentTimeBlock

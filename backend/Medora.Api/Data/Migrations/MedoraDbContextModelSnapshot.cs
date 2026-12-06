@@ -127,6 +127,11 @@ namespace Medora.Api.Data.Migrations
                     b.Property<DateTimeOffset?>("CheckedInAt")
                         .HasColumnType("datetimeoffset(0)");
 
+                    b.Property<string>("ConsultationType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -135,6 +140,9 @@ namespace Medora.Api.Data.Migrations
 
                     b.Property<DateTimeOffset>("EndAt")
                         .HasColumnType("datetimeoffset(0)");
+
+                    b.Property<DateTime?>("MeetingLinkUpdatedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("PatientId")
                         .HasColumnType("int");
@@ -183,12 +191,37 @@ namespace Medora.Api.Data.Migrations
 
                     b.ToTable("Appointments", t =>
                         {
+                            t.HasCheckConstraint("CK_Appointments_ConsultationType", "[ConsultationType] IN ('InPerson','Online')");
+
                             t.HasCheckConstraint("CK_Appointments_Grid", "DATEPART(minute, [StartAt]) % 15 = 0 AND DATEPART(second, [StartAt]) = 0 AND DATEPART(minute, [EndAt]) % 15 = 0 AND DATEPART(second, [EndAt]) = 0");
+
+                            t.HasCheckConstraint("CK_Appointments_OnlineNoCheckIn", "[ConsultationType] = 'InPerson' OR ([Status] <> 'CheckedIn' AND [CheckedInAt] IS NULL)");
 
                             t.HasCheckConstraint("CK_Appointments_Status", "[Status] IN ('Confirmed','CheckedIn','Completed','Cancelled','NoShow')");
 
                             t.HasCheckConstraint("CK_Appointments_Time", "[StartAt] < [EndAt]");
                         });
+                });
+
+            modelBuilder.Entity("Medora.Api.Domain.AppointmentMeetingLink", b =>
+                {
+                    b.Property<int>("AppointmentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.HasKey("AppointmentId");
+
+                    b.ToTable("AppointmentMeetingLinks");
                 });
 
             modelBuilder.Entity("Medora.Api.Domain.AppointmentStatusChange", b =>
@@ -934,6 +967,15 @@ namespace Medora.Api.Data.Migrations
                     b.Navigation("Patient");
 
                     b.Navigation("RescheduledFrom");
+                });
+
+            modelBuilder.Entity("Medora.Api.Domain.AppointmentMeetingLink", b =>
+                {
+                    b.HasOne("Medora.Api.Domain.Appointment", null)
+                        .WithOne()
+                        .HasForeignKey("Medora.Api.Domain.AppointmentMeetingLink", "AppointmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Medora.Api.Domain.AppointmentStatusChange", b =>
