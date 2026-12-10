@@ -17,22 +17,33 @@ export class AuthService {
   /** Called once at start-up: obtains the XSRF-TOKEN cookie, then asks the API who is signed in (if anyone). */
   async init(): Promise<void> {
     await this.refreshAntiforgery();
-    try { this.user.set(await firstValueFrom(this.http.get<Me>('/api/auth/me'))); }
-    catch { this.user.set(null); }
+    try {
+      this.user.set(await firstValueFrom(this.http.get<Me>('/api/auth/me')));
+    } catch {
+      this.user.set(null);
+    }
   }
 
   refreshAntiforgery(): Promise<unknown> {
     return firstValueFrom(this.http.get('/api/auth/antiforgery')).catch(() => undefined);
   }
 
+  //login check++++++++++++++++++
   async login(email: string, password: string, rememberMe: boolean): Promise<Me> {
-    const me = await firstValueFrom(this.http.post<Me>('/api/auth/login', { email, password, rememberMe }));
+    const me = await firstValueFrom(
+      this.http.post<Me>('/api/auth/login', { email, password, rememberMe }),
+    );
+    console.log(me, '++++++++++++login------------');
     this.user.set(me);
     return me;
   }
 
   async logout(): Promise<void> {
-    try { await firstValueFrom(this.http.post('/api/auth/logout', {})); } catch { /* already signed out */ }
+    try {
+      await firstValueFrom(this.http.post('/api/auth/logout', {}));
+    } catch {
+      /* already signed out */
+    }
     this.clear();
     await this.router.navigateByUrl('/login');
   }
@@ -45,10 +56,14 @@ export class AuthService {
 
   homeFor(role: Role | null): string {
     switch (role) {
-      case 'Doctor': return '/doctor/dashboard';
-      case 'Admin': return '/admin/dashboard';
-      case 'Patient': return '/patient/dashboard';
-      default: return '/login';
+      case 'Doctor':
+        return '/doctor/dashboard';
+      case 'Admin':
+        return '/admin/dashboard';
+      case 'Patient':
+        return '/patient/dashboard';
+      default:
+        return '/login';
     }
   }
 }
