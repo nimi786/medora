@@ -10,6 +10,7 @@ using Medora.Api.Features.Operations;
 using Medora.Api.Features.Scheduling;
 using Medora.Api.Infrastructure;
 using Medora.Api.Infrastructure.Messaging;
+using Medora.Api.Infrastructure.OpenApi;
 using Medora.Api.Infrastructure.Security;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -126,7 +127,8 @@ builder.Services.AddScoped<DemoDataSeeder>();
 builder.Services.AddSingleton<ReminderService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ReminderService>());
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi();
+// OpenAPI document + metadata (served in Development only, see below).
+builder.Services.AddMedoraOpenApi();
 
 var app = builder.Build();
 
@@ -141,6 +143,10 @@ app.Use(async (ctx, next) =>
     ctx.Response.Headers.CacheControl = "no-store";
     await next();
 });
+// DEVELOPMENT ONLY: Swagger UI at /swagger (static UI files; it reads /openapi/v1.json). Registered before authorization
+// so the fallback "authenticated user" policy does not block the UI page itself. Every /api endpoint keeps its own
+// authentication, authorization and antiforgery checks unchanged.
+if (app.Environment.IsDevelopment()) app.UseMedoraSwaggerUi();
 app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();

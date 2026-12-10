@@ -107,7 +107,12 @@ endpoint policies; resource ownership (own appointments / own patients) is check
 | Dashboards | `GET /api/dashboard/patient`, `/doctor`, `/admin` (was `/reception`) |
 | Reports | `GET /api/reports/summary?from=&to=`, `GET /api/reports/appointments.csv?from=&to=` (Doctor: own data; Admin: all, including payments) |
 | Users | `POST /api/users/{userId}/deactivate`, `/activate` (Admin; never Admin accounts or oneself) |
-| Development only | `GET /api/dev/mailbox` (Development environment, `DevMailbox:Enabled`, loopback requests only); `/openapi/v1.json` |
+| Development only | `GET /api/dev/mailbox` (Development environment, `DevMailbox:Enabled`, loopback requests only); OpenAPI 3.1 document `/openapi/v1.json` and Swagger UI `/swagger` (decision D24) |
+
+The complete reference (all 62 application endpoints, plus the development mailbox, with parameters, request and response
+examples, status codes, roles and ownership rules) is in [MEDORA_API_DOCUMENTATION.md](MEDORA_API_DOCUMENTATION.md).
+In Development it is also available interactively at https://localhost:7149/swagger. The OpenAPI metadata comes from
+`backend/Medora.Api/Infrastructure/OpenApi/`. It only describes the endpoints; it does not change them.
 
 There is **no SignalR hub**: real-time push was deferred (decision T13); the notification badge polls every 30 s.
 (The dev proxy still forwards `/hubs`, reserved for that future hub.)

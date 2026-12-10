@@ -160,3 +160,15 @@ It records only what actually happened. The team reviews, tests and takes respon
   Phase 9 row in `progress-tracker.md` and this entry. One normal commit by the user's own Git identity (SavithDev) with
   the Claude co-author trailer, pushed as a fast-forward. The test suites were not re-run because the application source
   is unchanged (backend 75 / 75 and frontend 65 / 65 were reported by the user on 6 Dec).
+
+### 10 Dec 2026 — Swagger/OpenAPI and API documentation
+
+- Tool: Claude Code. Inspected every endpoint file, `Program.cs`, the DTOs, the options and the tests. Implemented Development-only OpenAPI metadata and Swagger UI (D24). Added `OpenApiTests.cs` and wrote `docs/MEDORA_API_DOCUMENTATION.md`; its endpoint reference is generated from the produced OpenAPI document, so it matches the code.
+- Constraints kept: no endpoint, contract, business-logic, authentication, authorization, antiforgery, schema, migration, database or frontend change; no Git or GitHub operations; LocalDB, migrations, `dotnet run` and database-dependent tests were not run inside Claude Desktop. Only the new database-free OpenAPI tests were run (9 / 9).
+- Not verified by Claude Code: the full 84-test backend suite and Swagger UI in a real browser (the user later confirmed that Swagger UI opens, after trusting the development certificate). Both are left to the team with exact commands. All examples use fictional data and the obviously fictional link https://zoom.us/j/0000000000.
+
+### 10 Dec 2026 — Publication of the Swagger/OpenAPI change (user-authorized)
+
+- The user explicitly authorized Git and GitHub operations for one task: publishing the Swagger/OpenAPI change to `https://github.com/nimi786/medora` (`main`), with no force push and no other repository.
+- Claude Code cloned the official repository into a temporary folder; the working project's Git configuration was not changed. Official `main` (`9581ab7`) had no newer team commits. Only the Swagger/OpenAPI files and their documentation entries were copied; the 7 Dec supervisor-feedback documents (D23) stay local and unpublished.
+- One normal commit by the user's own Git identity (SavithDev) with the Claude co-author trailer, pushed as a fast-forward. Test results are recorded only as actually run: OpenAPI tests 9 / 9 (Claude Code); full backend suite (84 expected) and interactive Swagger sign-ins pending.
