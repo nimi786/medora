@@ -160,6 +160,17 @@ password you chose. Forgot it? Run:
 dotnet user-secrets list --project backend/Medora.Api
 ```
 
+**API explorer (optional, Development only).** While the API runs, open https://localhost:7149/swagger. If the browser
+shows a certificate warning, the development certificate is not trusted on your PC: accept the warning (trusting it
+with `dotnet dev-certs https --trust` changes Windows certificate trust and is your own decision). Then:
+1. Run `GET /api/auth/antiforgery`.
+2. Run `POST /api/auth/login` with a demo account.
+3. Try the endpoints. The page adds the antiforgery header for you.
+
+Calls change your local `MedoraDev` data. The full API reference is
+[`MEDORA_API_DOCUMENTATION.md`](MEDORA_API_DOCUMENTATION.md). No setup step is needed: the Swagger UI package is
+restored with the other NuGet packages.
+
 Stop Medora:
 
 ```powershell

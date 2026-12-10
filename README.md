@@ -140,6 +140,18 @@ npm.cmd --prefix frontend test -- --watch=false
 The backend tests run against the **`MedoraTest`** database (created automatically if missing). They insert fictional
 rows and delete only the rows they created. They never touch `MedoraDev` and never drop or reset a database.
 
+## API documentation (Swagger / OpenAPI)
+- **Full reference:** [docs/MEDORA_API_DOCUMENTATION.md](docs/MEDORA_API_DOCUMENTATION.md) covers all 62 application endpoints
+  plus the development mailbox: roles, ownership rules, request and response examples, status codes, and an Angular
+  integration guide.
+- **Swagger UI (Development environment only):** https://localhost:7149/swagger. The OpenAPI 3.1 JSON is at
+  https://localhost:7149/openapi/v1.json. Neither is mapped in any other environment.
+- **Cookie sign-in, not JWT.** In Swagger UI, run `GET /api/auth/antiforgery`, then `POST /api/auth/login` with a demo
+  account. The browser keeps the session cookie, and the page adds the `X-XSRF-TOKEN` header automatically. The
+  Authorize button is not needed. Swagger calls change real `MedoraDev` data; use fictional data only.
+- If the development certificate is not trusted on your PC, accept the browser warning when opening https://localhost:7149
+  directly (see above).
+
 ## Repository layout
 ```
 scripts/                setup.ps1, start.ps1, stop.ps1 (+ shared _common.ps1)

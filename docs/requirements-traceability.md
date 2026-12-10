@@ -96,3 +96,5 @@
 | NFR-12 | Error handling and validation | B | ✅ ProblemDetails, DataAnnotations validation, friendly UI messages |
 | NFR-13 | Offline-capable visuals | B | ✅ 0 external requests |
 | NFR-14 | Portable team setup (any member's Windows PC, no admin, no secrets in Git) | B (3 Dec handover) | 🟡 Scripts verified by the user from VS Code (setup -RunTests: 31/31 + 13/13; start/stop; status Healthy); clean-copy build verified; fresh install on the teammates' PCs still pending (`team-setup-guide.md` §9) |
+
+> 10 Dec 2026 (D24): API documentation added (Development-only Swagger UI and OpenAPI document, plus `docs/MEDORA_API_DOCUMENTATION.md`). It is a documentation aid only; no requirement status in this file changed.

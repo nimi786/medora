@@ -345,6 +345,15 @@ repository root from their own location and keys/secrets from `%LOCALAPPDATA%` /
 | Fresh installation | **Not performed** |
 | Line endings / original files | ✅ CRLF; 11 / 11 SHA-256 unchanged |
 
+### Swagger/OpenAPI implementation evidence (10 Dec 2026, Claude Code inside Claude Desktop; no database, API or LocalDB started)
+- Added `Swashbuckle.AspNetCore.SwaggerUI` 10.3.1 (UI only) to `Medora.Api`; `Microsoft.AspNetCore.OpenApi` 10.0.15 was already present. New folder `backend/Medora.Api/Infrastructure/OpenApi/` (`MedoraOpenApi.cs`, `OpenApiEndpointCatalog.cs`, `OpenApiDocTypes.cs`); `Program.cs` changed only to register them (Development only). Decision D24.
+- Inventory from the source and the runtime endpoint data source: **62 application endpoints** under `/api` in 20 modules, plus the development-only `GET /api/dev/mailbox` (excluded from OpenAPI on purpose).
+- `dotnet build backend/Medora.slnx`: 0 errors; 6 warnings, all NU1902 NuGet advisories for the Identity 10.0.15 packages (not caused by this change, not upgraded).
+- `dotnet test --filter FullyQualifiedName~Medora.Tests.OpenApi` (new `OpenApiTests.cs`, no database): **9 / 9 passed**. Covers: valid document; all 62 endpoints documented exactly once; summaries, tags and success responses; security requirements match the metadata; Swagger UI and its XSRF interceptor in Development; anonymous `401` and missing-antiforgery `400` still enforced; UI and document not exposed in Production.
+- `docs/MEDORA_API_DOCUMENTATION.md` created (generated endpoint reference and data models from the OpenAPI output, plus hand-written overview, business rules, URLs, Swagger cookie/antiforgery procedure and Angular guide). All 114 JSON examples parse.
+- Swagger UI opening in the browser was **confirmed by the user** on 10 Dec, after trusting the local HTTPS development certificate on that PC.
+- **Pending (team, VS Code):** the full `dotnet test backend/Medora.slnx` (expected 84 = 75 + 9) and interactive Swagger calls signed in as each role.
+
 ## Open items / limitations (carried forward honestly)
 - **Load-error messages:** several list pages (for example the doctor's Appointments) stay empty instead of showing an error if loading fails. Forms and actions do show errors.
 - **Appointment reference collision:** `MED-` + 6 random digits with a unique index; a collision (very unlikely) returns a server error instead of retrying. The user can simply book again.

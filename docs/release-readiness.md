@@ -19,6 +19,11 @@ in the docs is unchanged.
 | Source scan (paths, secrets, keys, real Zoom links) | Nothing found; only fictional test values | Claude Code, 6 Dec |
 | Fresh installation on a clean PC | **Not performed.** Migration order and setup flow checked by code review only | Each member (§5) |
 | Original PDF / PPTX / design-reference files | 11 / 11 SHA-256 unchanged | Claude Code, 6 Dec |
+| **Swagger/OpenAPI (D24):** backend compile after the change | Succeeded, 0 errors. 6 warnings, all NuGet audit **NU1902** advisories for `Microsoft.AspNetCore.Identity.EntityFrameworkCore` / `Microsoft.Extensions.Identity.Core` 10.0.15 (GHSA-47j5-f64q-w7xc). They come from a published advisory, not from the change; the packages were not upgraded (out of scope) | Claude Code, 10 Dec |
+| Swagger/OpenAPI: new `OpenApiTests` (no database) | **9 / 9 passed** | Claude Code, 10 Dec |
+| Full backend suite after D24 (75 existing + 9 new = **84** expected) | **Pending**: needs LocalDB, so run it in VS Code | User |
+| Swagger UI opens in the browser at https://localhost:7149/swagger | **Confirmed** after trusting the local HTTPS development certificate on that PC | User (R. Savithkumar), 10 Dec |
+| Interactive Swagger calls: sign-in as Patient, Doctor and Admin | **Pending** (procedure in `MEDORA_API_DOCUMENTATION.md` §F) | Team |
 
 ## 2. Source files to keep (version-controlled)
 - `README.md`, `CLAUDE.md`, `.gitignore`, `.gitattributes`, `dotnet-tools.json`, `.github/pull_request_template.md`
@@ -72,7 +77,9 @@ npm.cmd --prefix frontend run build
 ```powershell
 .\scripts\start.ps1
 ```
-No new migration was added in Phases 6–8 or on 6 Dec, so an existing `MedoraDev` needs no update.
+No new migration was added in Phases 6–8, on 6 Dec or with the Swagger/OpenAPI change (10 Dec), so an existing
+`MedoraDev` needs no update. After `start.ps1`, open https://localhost:7149/swagger (Development only) and follow
+`docs/MEDORA_API_DOCUMENTATION.md` §F to sign in through Swagger UI.
 
 ## 5. Fresh-install path (to be performed by a member; not claimed as done)
 `.\scripts\setup.ps1` on an empty LocalDB applies, in order, `20261130093829_InitialSchema` (creates the schema and

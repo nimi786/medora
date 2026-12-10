@@ -17,6 +17,13 @@ The team is Y. Sukirthan, M. Nimalraj and R. Savithkumar. Claude acts as a senio
   - Development database: `MedoraDev`
   - Integration-test database: `MedoraTest`
 - Use `npm.cmd` / `npx.cmd`. Never change the PowerShell execution policy, and never require a global Angular CLI.
+- API description (D24, 10 Dec 2026): `Microsoft.AspNetCore.OpenApi` generates the document. `Swashbuckle.AspNetCore.SwaggerUI`
+  provides the UI only; no other OpenAPI generator is used. Both are served in **Development only**
+  (`/openapi/v1.json`, `/swagger`), and authentication is cookie-based: never add JWT or a bearer scheme.
+  - The metadata lives in `backend/Medora.Api/Infrastructure/OpenApi/`.
+  - When an endpoint is added or changed, update `OpenApiEndpointCatalog.cs`, the documentation-only records in
+    `OpenApiDocTypes.cs` (for anonymous responses) and `docs/MEDORA_API_DOCUMENTATION.md`. `OpenApiTests` fails when an
+    endpoint is undocumented or the endpoint count changes.
 
 ## Roles (exactly three, never add a fourth role or a superuser)
 Patient, Doctor and Admin. The permission matrix is in `docs/architecture.md`.
